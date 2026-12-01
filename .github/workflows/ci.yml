@@ -195,3 +195,53 @@ jobs:
           test "$ADDED" = 1 || { echo "exit code $ADDED for the change adding the copy, want 1" >&2; exit 1; }
           test "$UNCHANGED" = 0 || { echo "exit code $UNCHANGED for no change, want 0" >&2; exit 1; }
           test "$LIMIT" = 0 || { echo "exit code $LIMIT under the duplication limit, want 0" >&2; exit 1; }
+
+  # An install that fails leaves the check unrun, with no SARIF report and
+  # no exit code. The steps after it must not read that missing report, and
+  # the result must say the check did not run. The install fails on purpose
+  # here (a release that does not exist), so its step is allowed to fail;
+  # the next job reads this job's log to see which of the action's steps ran.
+  action-install-fails:
+    name: Action (install fails)
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run the action with a release that does not exist
+        id: ddslop
+        continue-on-error: true
+        uses: ./
+        with:
+          version: v0.0.0
+          upload-sarif: "false"
+      - name: The action failed without an exit code
+        env:
+          OUTCOME: ${{ steps.ddslop.outcome }}
+          CODE: ${{ steps.ddslop.outputs.exit-code }}
+        run: |
+          test "$OUTCOME" = failure || { echo "outcome $OUTCOME, want failure" >&2; exit 1; }
+          test -z "$CODE" || { echo "exit code $CODE, want none" >&2; exit 1; }
+
+  action-install-fails-log:
+    name: Action (install fails, log)
+    needs: action-install-fails
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: read
+    steps:
+      - name: Nothing read the missing report, and the result says the check did not run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          job=$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.name == "Action (install fails)") | .id')
+          test -n "$job" || { echo "no job named Action (install fails) in this run" >&2; exit 1; }
+          gh api "repos/$REPO/actions/jobs/$job/logs" > log.txt
+          if grep -q 'Could not open file' log.txt; then
+            echo "a step read the SARIF report the check never wrote:" >&2
+            grep 'Could not open file' log.txt >&2
+            exit 1
+          fi
+          grep -q 'ddslop did not run' log.txt || { echo "the result does not say the check did not run" >&2; exit 1; }
