@@ -121,15 +121,17 @@ runs:
         fi
         echo "upload=$UPLOAD" >>"$GITHUB_OUTPUT"
 
+    # Only a check that ran and finished (exit code 0 or 1) wrote a report:
+    # after a failed install it never ran, and its outputs are empty.
     - name: Upload to code scanning
-      if: always() && steps.report.outputs.upload == 'true' && steps.check.outputs.exit-code != '2'
+      if: always() && steps.report.outputs.upload == 'true' && (steps.check.outputs.exit-code == '0' || steps.check.outputs.exit-code == '1')
       uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
       with:
         sarif_file: ${{ steps.check.outputs.sarif-file }}
         category: ddslop
 
     - name: Annotate
-      if: always() && inputs.annotate != 'false' && steps.report.outputs.upload != 'true' && steps.check.outputs.exit-code != '2'
+      if: always() && inputs.annotate != 'false' && steps.report.outputs.upload != 'true' && (steps.check.outputs.exit-code == '0' || steps.check.outputs.exit-code == '1')
       shell: bash
       env:
         SARIF: ${{ steps.check.outputs.sarif-file }}
@@ -163,6 +165,7 @@ runs:
         ' "$SARIF"
 
     - name: Result
+      if: always()
       shell: bash
       env:
         CODE: ${{ steps.check.outputs.exit-code }}
@@ -176,6 +179,7 @@ runs:
         where="see the annotations on the changed files"
         if [ "$ANNOTATE" = false ]; then error="" where="see $SARIF"; fi
         case "$CODE" in
+          "") echo "${error}ddslop did not run: an earlier step of this action failed (see its log)"; exit 2 ;;
           0) echo "ddslop: passed" ;;
           1) if [ "$FAIL" = false ]; then
                echo "ddslop: found duplication to refactor; fail is false, so the job passes"
