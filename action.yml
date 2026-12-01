@@ -121,17 +121,18 @@ runs:
         fi
         echo "upload=$UPLOAD" >>"$GITHUB_OUTPUT"
 
-    # Only a check that ran and finished (exit code 0 or 1) wrote a report:
-    # after a failed install it never ran, and its outputs are empty.
+    # Only a check that ran wrote a report. After a failed install it never
+    # ran, and its missing exit code is null, which an expression compares as
+    # 0 (so != '2' alone lets the step run): its outcome says whether it ran.
     - name: Upload to code scanning
-      if: always() && steps.report.outputs.upload == 'true' && (steps.check.outputs.exit-code == '0' || steps.check.outputs.exit-code == '1')
+      if: always() && steps.report.outputs.upload == 'true' && steps.check.outcome == 'success' && steps.check.outputs.exit-code != '2'
       uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
       with:
         sarif_file: ${{ steps.check.outputs.sarif-file }}
         category: ddslop
 
     - name: Annotate
-      if: always() && inputs.annotate != 'false' && steps.report.outputs.upload != 'true' && (steps.check.outputs.exit-code == '0' || steps.check.outputs.exit-code == '1')
+      if: always() && inputs.annotate != 'false' && steps.report.outputs.upload != 'true' && steps.check.outcome == 'success' && steps.check.outputs.exit-code != '2'
       shell: bash
       env:
         SARIF: ${{ steps.check.outputs.sarif-file }}
