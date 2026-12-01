@@ -238,7 +238,7 @@ jobs:
           job=$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" \
             --jq '.jobs[] | select(.name == "Action (install fails)") | .id')
           test -n "$job" || { echo "no job named Action (install fails) in this run" >&2; exit 1; }
-          gh api "repos/$REPO/actions/jobs/$job/logs" > log.txt
+          gh api --allow-escape-sequences "repos/$REPO/actions/jobs/$job/logs" > log.txt
           if grep -q 'Could not open file' log.txt; then
             echo "a step read the SARIF report the check never wrote:" >&2
             grep 'Could not open file' log.txt >&2
