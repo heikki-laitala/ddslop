@@ -3,11 +3,19 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Demo uses sample files. Codex requires OpenAI and state keys.
+        description: Preflight checks the baseline. Demo simulates work. Codex spends API credits.
         type: choice
-        options: [demo, codex]
+        options: [demo, preflight, codex]
         default: demo
         required: true
+      debug:
+        description: Show diagnostic categories and tracked Go source locations
+        type: boolean
+        default: false
+      debug_run:
+        description: Optional previous run ID or ID-attempt (preflight with debug only)
+        type: string
+        default: ''
       goal:
         type: string
         description: Coding goal (public in logs, ignored in demo)
@@ -50,9 +58,11 @@ permissions:
 
 jobs:
   factory:
-    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@0bee503d8d6e4740effda76dff7894cbac121d51 # v1.6.0
+    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@a68ceeec167edae28f58071a5b0054b842fe0a1f # v1.7.0
     with:
       strategy: factory
+      debug: ${{ inputs.debug }}
+      debug_run: ${{ inputs.debug_run }}
       preset: ${{ inputs.preset }}
       dispatch_inputs: true
       max_minutes: ${{ fromJSON(github.event.inputs.max_minutes) }}
@@ -74,5 +84,5 @@ jobs:
         bin/ddslop check --format text --tests --min-nodes 30 --min-block-nodes 80 .
     secrets:
       REPOCREW_TOKEN: ${{ inputs.mode == 'codex' && inputs.delivery != 'branch' && secrets.REPOCREW_TOKEN || '' }}
-      REPOCREW_STATE_KEY: ${{ inputs.mode == 'codex' && secrets.REPOCREW_STATE_KEY || '' }}
+      REPOCREW_STATE_KEY: ${{ (inputs.mode == 'codex' || (inputs.mode == 'preflight' && inputs.debug && inputs.debug_run != '')) && secrets.REPOCREW_STATE_KEY || '' }}
       OPENAI_API_KEY: ${{ inputs.mode == 'codex' && secrets.OPENAI_API_KEY || '' }}
