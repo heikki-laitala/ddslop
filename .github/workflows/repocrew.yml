@@ -58,7 +58,7 @@ permissions:
 
 jobs:
   factory:
-    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@9d79dab50ee355ce6fb6ef6775935c04ba70f822 # v1.8.0
+    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@e8185038a6900773822646112fb132a2b751abdb # v1.9.0
     with:
       strategy: factory
       debug: ${{ inputs.debug }}
@@ -71,16 +71,24 @@ jobs:
       delivery: ${{ inputs.delivery }}
       mode: ${{ inputs.mode }}
       worker_dockerfile: |
+        FROM node:22-bookworm@sha256:78986d44d38eda7b1824a770632130453fdaab178657be1f7e61b6de5d70f8ad AS markdown
+        RUN npm install --prefix /opt/md --ignore-scripts --no-audit markdownlint-cli2@0.18.1
         FROM golang:1.27.5-bookworm@sha256:c86144cee9ad7147914f483dad1b52a6442f6330eb5f092b9647d1719822990c
         COPY --from=golangci/golangci-lint:v2.16.0@sha256:8e228091f8898f4c47250baee41ec2a45efe3a4e8d34872a3d041b05ce86ff93 /usr/bin/golangci-lint /usr/local/bin/
+        COPY --from=markdown /usr/local/bin/node /usr/local/bin/node
+        COPY --from=markdown /opt/md /opt/md
+        ENV MARKDOWNLINT=/opt/md/node_modules/.bin/markdownlint-cli2
         WORKDIR /deps
         COPY go.mod go.sum ./
         RUN go mod download
         ENV GOPROXY=off GOTOOLCHAIN=local GOMAXPROCS=2
       worker_check: |
-        go test -p 2 ./...
-        go build -o /tmp/ddslop .
-        golangci-lint run ./...
+        cp -R . /tmp/before-format
+        make fmt
+        diff -qr /tmp/before-format .
+        make lint
+        make cover
+        make build
       verify: |
         make test
         make build
