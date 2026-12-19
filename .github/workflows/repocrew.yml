@@ -65,7 +65,7 @@ permissions:
 
 jobs:
   factory:
-    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@ddd64e8580faa839a4c959b8d9d55f4ab5f65fa1 # v1.3.0
+    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@0e8a2881f7492f4dd0ae7faaa68b0a1f6272fd37 # v1.3.1
     with:
       strategy: ${{ inputs.strategy }}
       direction: ${{ inputs.direction }}
