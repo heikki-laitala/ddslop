@@ -58,7 +58,7 @@ permissions:
 
 jobs:
   factory:
-    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@68d2c8340f1ad1cc0390bcb9f5434974ef3083ea # v1.7.1
+    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@9d79dab50ee355ce6fb6ef6775935c04ba70f822 # v1.8.0
     with:
       strategy: factory
       debug: ${{ inputs.debug }}
@@ -72,11 +72,15 @@ jobs:
       mode: ${{ inputs.mode }}
       worker_dockerfile: |
         FROM golang:1.27.5-bookworm@sha256:c86144cee9ad7147914f483dad1b52a6442f6330eb5f092b9647d1719822990c
+        COPY --from=golangci/golangci-lint:v2.16.0@sha256:8e228091f8898f4c47250baee41ec2a45efe3a4e8d34872a3d041b05ce86ff93 /usr/bin/golangci-lint /usr/local/bin/
         WORKDIR /deps
         COPY go.mod go.sum ./
         RUN go mod download
         ENV GOPROXY=off GOTOOLCHAIN=local GOMAXPROCS=2
-      worker_check: go test -p 2 ./...
+      worker_check: |
+        go test -p 2 ./...
+        go build -o /tmp/ddslop .
+        golangci-lint run ./...
       verify: |
         make test
         make build
