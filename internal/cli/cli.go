@@ -682,11 +682,10 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 			summary.GeneratedFiles++
 			continue
 		}
-		if rust.IsExamplePath(f.Path) {
-			summary.Files++
+		summary.Files++
+		if rust.IsExamplePath(f.Path) && languageOf(f.Path) == "rust" && !opts.tests {
 			continue
 		}
-		summary.Files++
 		for _, u := range f.Units {
 			switch {
 			case u.Test && !opts.tests && isHelper(u):

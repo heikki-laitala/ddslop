@@ -1,26 +1,18 @@
 *** Begin Patch
 *** Update File: internal/cli/cli.go
 @@
- 	format := fs.String("format", "", `output format, "text", "json" or "sarif" (default: text on a terminal, json otherwise)`)
- 	top := fs.Int("top", 0, "report only this many highest-scoring candidates")
-+	examples := fs.Bool("examples", false, "include example programs")
- 	diff := fs.String("diff", "", "only report candidates touching lines changed since this Git ref (committed, staged, unstaged and untracked)")
-@@
--	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef, path: *pathFilter})
-+	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef, path: *pathFilter, examples: *examples})
-@@
- type filters struct {
--	diff, baseline, baselineRef, path string
-+	diff, baseline, baselineRef, path string
-+	examples                          bool
- }
-@@
- 	r, _, err := check(root, opts, known.Conventions)
- 	if err != nil {
- 		return report.Report{}, err
- 	}
-+	if !f.examples {
-+		r = report.KeepExamples(r, false)
-+	}
- 	if f.baseline != "" || f.baselineRef != "" {
+ 	for _, f := range files {
+ 		if f.Generated {
+ 			summary.GeneratedFiles++
+ 			continue
+ 		}
+-		if rust.IsExamplePath(f.Path) {
+-			summary.Files++
+-			continue
+-		}
+ 		summary.Files++
++		if rust.IsExamplePath(f.Path) && languageOf(f.Path) == "rust" && !opts.tests {
++			continue
++		}
+ 		for _, u := range f.Units {
 *** End Patch
