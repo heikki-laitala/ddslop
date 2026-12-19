@@ -1,5 +1,5 @@
 // Package report turns clone groups into refactoring candidates and writes
-// them as text or JSON.
+// them in the requested output format.
 package report
 
 import (
@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"maps"
 	"math"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -463,6 +465,38 @@ func Keep(r Report, keep func(c *Candidate) bool) Report {
 	return r
 }
 
+// KeepPath keeps candidates touching a slash-separated path relative to the
+// scan root. IDs still refer to the original list so explain can use them.
+func KeepPath(r Report, path string) Report {
+	if path == "." {
+		return r
+	}
+	prefix := path + "/"
+	r.Candidates = slices.DeleteFunc(r.Candidates, func(c Candidate) bool {
+		for file := range candidateFiles(c) {
+			if file == path || strings.HasPrefix(file, prefix) {
+				return false
+			}
+		}
+		return true
+	})
+	r.Summary.Candidates = len(r.Candidates)
+	return r
+}
+
+func candidateFiles(c Candidate) map[string]struct{} {
+	files := make(map[string]struct{})
+	for _, o := range c.Occurrences {
+		files[filepath.ToSlash(o.File)] = struct{}{}
+	}
+	for _, step := range c.Steps {
+		for _, o := range step.Occurrences {
+			files[filepath.ToSlash(o.File)] = struct{}{}
+		}
+	}
+	return files
+}
+
 // KeepChanged marks the occurrences that overlap a change and keeps only
 // the candidates with at least one, renumbering them in order.
 func KeepChanged(r Report, base string, touches func(file string, start, end int) bool) Report {
@@ -910,6 +944,17 @@ func size(c Candidate) string {
 		return fmt.Sprintf("%d lines", c.Score.Lines)
 	}
 	return fmt.Sprintf("%d copies of %d lines", c.Score.Occurrences, c.Score.Lines)
+}
+
+// WriteCompact writes one line per candidate with the paths of its occurrences.
+func WriteCompact(w io.Writer, r Report) error {
+	var b strings.Builder
+	for _, c := range r.Candidates {
+		fmt.Fprintf(&b, "%s %s score=%d copies=%d files=%q\n",
+			c.ID, c.Kind, c.Score.DuplicatedNodes, len(c.Occurrences), slices.Sorted(maps.Keys(candidateFiles(c))))
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
 }
 
 // WriteText writes the report for a human reading a terminal.

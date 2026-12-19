@@ -136,6 +136,22 @@ whole repository, also with `--diff` and `--baseline`. Each check records
 them in the index, and `ddslop stats` shows the trend: one line per
 commit or change, and how far duplication moved.
 
+For a first look at a large scan, request the highest-scoring candidates:
+
+```sh
+ddslop check --format json --top 10 .
+ddslop check --format compact --top 10 --path internal/cli .
+```
+
+`--path` keeps candidates with an occurrence in a file or directory
+relative to the scan root, including any copies elsewhere. `--top` limits
+the displayed candidates by duplicated syntax nodes. Summary candidate
+counts and exit status still cover all matches after filtering.
+
+The JSON summary's `files` and `generated_files` count non-generated and
+generated files respectively. Both groups contribute to the index refresh
+counts `parsed_files` and `unchanged_files`.
+
 To check only what a change introduced, compare against a Git ref:
 
 ```sh
@@ -326,7 +342,9 @@ line's string literals.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--format` | text on a terminal, else JSON | `text`, `json` or `sarif` |
+| `--format` | text on a terminal, else JSON | `text`, `json`, `sarif` or `compact` |
+| `--top N` | 0 (all) | show up to N candidates by duplicated syntax nodes |
+| `--path PATH` | entire scan root | keep candidates touching a file or directory relative to the scan root |
 | `--diff REF` | off | report only candidates touching lines changed since `REF` |
 | `--baseline FILE` | off | skip candidates recorded in `FILE` |
 | `--tests` | off | include all test code (without it, only copied test helpers are reported) |

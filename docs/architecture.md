@@ -2416,8 +2416,23 @@ Four formats, chosen with `--format`:
 | --- | --- | --- |
 | `text` | humans in a terminal | default when stdout is a terminal; `file:line` per occurrence, like a linter |
 | `json` | coding agents, scripts | default when stdout is not a terminal; full candidate detail |
-| `md` | pasting into prompts and PR comments | compact, one section per candidate |
+| `compact` | skimming candidate lists | one line per candidate with ID, kind, score, copy count and paths |
 | `sarif` | GitHub code scanning and other CI viewers | SARIF 2.1.0; candidates show as annotations on the PR diff |
+
+For a focused report, `--path` keeps candidates with an occurrence or flow
+step in the given file or directory relative to the scan root. It composes
+with `--diff` and baseline filtering and retains each candidate's full set
+of occurrences and its ID. To explain that ID, use the same analysis,
+diff and baseline flags. `--top N` then caps the displayed list in its
+existing order by descending `score.duplicated_nodes`. The summary's
+candidate count covers all matches before truncation, and repository
+health always describes the full analysis.
+
+In the JSON summary, `files` counts non-generated source files, and
+`generated_files` counts the skipped generated files. Both kinds are
+included in `parsed_files` and `unchanged_files`, which count index
+refresh work. Thus `files + generated_files` equals
+`parsed_files + unchanged_files`.
 
 Every JSON candidate is self-contained:
 

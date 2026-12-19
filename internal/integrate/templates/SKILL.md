@@ -32,10 +32,13 @@ forward their arguments, and traits with a single implementation.
 ## How to run it
 
 ```sh
-ddslop check --format json .
+ddslop check --format json --top 10 .
 ```
 
-reports all duplication in the repository. Exit codes: 0 nothing found, 1
+This shows the ten highest-scoring candidates and a summary counting all
+matches. Omit `--top` for the full list, use `--path <file-or-directory>` to
+focus on a path relative to the scan root, or use `--format compact` for
+one line per candidate. Exit codes: 0 nothing found, 1
 candidates found, 2 error. The first run
 builds `.ddslop/index.db`; later runs only parse changed files. Generated
 files are skipped, and so is test code apart from helpers (fixtures,
