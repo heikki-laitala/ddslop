@@ -136,6 +136,23 @@ whole repository, also with `--diff` and `--baseline`. Each check records
 them in the index, and `ddslop stats` shows the trend: one line per
 commit or change, and how far duplication moved.
 
+Start with the ten highest-ranked candidates on a large workspace:
+
+```sh
+ddslop check --format compact --top 10 --path native/crates/app .
+ddslop explain --format json --path native/crates/app c1 .
+```
+
+`--path` takes a file or directory relative to the analysis root. Each
+matching candidate retains its occurrences from across the repository.
+`--top` limits the output after filtering. The JSON summary still counts
+all matching candidates.
+
+The JSON file counts describe two views of the index.
+`files + generated_files = parsed_files + unchanged_files`.
+The left side counts files analysed and skipped as generated. The right
+side counts files parsed on this run and files reused from the cache.
+
 To check only what a change introduced, compare against a Git ref:
 
 ```sh
@@ -326,7 +343,9 @@ line's string literals.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--format` | text on a terminal, else JSON | `text`, `json` or `sarif` |
+| `--format` | text on a terminal, else JSON | `text`, `json`, `compact` or `sarif` |
+| `--top N` | 0 (all) | show the N highest-ranked matches by duplicated nodes |
+| `--path PATH` | off | report candidates touching this root-relative file or directory |
 | `--diff REF` | off | report only candidates touching lines changed since `REF` |
 | `--baseline FILE` | off | skip candidates recorded in `FILE` |
 | `--tests` | off | include all test code (without it, only copied test helpers are reported) |

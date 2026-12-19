@@ -2406,14 +2406,27 @@ sequenceDiagram
 
 ## Output
 
-Four formats, chosen with `--format`:
+Choose the output with `--format`:
 
 | Format | For | Notes |
 | --- | --- | --- |
 | `text` | humans in a terminal | default when stdout is a terminal; `file:line` per occurrence, like a linter |
 | `json` | coding agents, scripts | default when stdout is not a terminal; full candidate detail |
-| `md` | pasting into prompts and PR comments | compact, one section per candidate |
+| `compact` | quick candidate scan | one line per candidate with ID, kind, score, copy count and files |
 | `sarif` | GitHub code scanning and other CI viewers | SARIF 2.1.0; candidates show as annotations on the PR diff |
+
+`--path` retains candidates with an occurrence in the root-relative file
+or directory, including occurrences in parallel-flow steps. It combines
+with diff and baseline filters and preserves all occurrences of each
+match. `--top` takes the first N matches in descending duplicated-node
+score, leaving their IDs and the summary counts intact. Health continues
+to measure the full analysis. To resolve an ID with `explain`, use the
+same analysis and filter flags, including `--path`.
+
+In the JSON summary, `files` counts indexed files eligible for analysis
+and `generated_files` counts indexed files skipped as generated. Their
+sum equals `parsed_files + unchanged_files`, which counts what the index
+parsed and what it reused on this run.
 
 Every JSON candidate is self-contained:
 
@@ -2533,7 +2546,7 @@ lines holding a difference that becomes a parameter marked `*` and
 near-miss lines only some copies have marked `+` (the first three
 occurrences, or all with `--all`). ID is a candidate's id or its
 fingerprint; ids number the candidates of one check, so explain takes the
-same `--diff`, `--baseline` and size flags and filters the same way
+same `--diff`, `--path`, `--baseline` and size flags and filters the same way
 (shared with check in one function).
 
 The project commands follow pruner's CLI. `init` installs, per agent, a
@@ -2568,7 +2581,9 @@ Main flags of `check`:
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--diff <ref>` | off | only report candidates involving code changed since `<ref>` |
-| `--format` | `text` / `json` | `text`, `json`, `sarif` (`md` planned) |
+| `--path <path>` | off | only report candidates touching a root-relative file or directory |
+| `--top <N>` | 0 (all) | show the highest-ranked matches |
+| `--format` | `text` / `json` | `text`, `json`, `compact`, `sarif` |
 | `--min-similarity` | `0.8` | drop near misses below this similarity |
 | `--min-block-nodes` | `100` | drop copied blocks smaller than this (never below `--min-nodes`) |
 | `--min-near-nodes` | `150` | drop near misses of functions smaller than this (never below `--min-nodes`) |

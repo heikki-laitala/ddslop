@@ -9,6 +9,7 @@ import (
 	"hash/fnv"
 	"io"
 	"math"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -27,6 +28,9 @@ type Report struct {
 
 // Summary says how much was analysed.
 type Summary struct {
+	// Files and GeneratedFiles partition the indexed files by whether
+	// analysis skips them. ParsedFiles and UnchangedFiles partition the
+	// same total by whether the index reused them on this run.
 	Files          int `json:"files"`
 	GeneratedFiles int `json:"generated_files"`
 	Units          int `json:"units"`
@@ -50,7 +54,7 @@ type Summary struct {
 }
 
 // Health measures what ddslop finds across the whole analysed code, before
-// diff mode or a baseline narrow the candidates down.
+// diff mode, a path filter or a baseline narrows the candidates down.
 type Health struct {
 	// AnalysedLines are the lines of the functions, structs and constants
 	// compared.
@@ -486,6 +490,19 @@ func KeepChanged(r Report, base string, touches func(file string, start, end int
 	return r
 }
 
+// KeepPath keeps candidates with an occurrence at path or below it.
+func KeepPath(r Report, path string) Report {
+	prefix := path + string(filepath.Separator)
+	matches := func(o Occurrence) bool {
+		return o.File == path || strings.HasPrefix(o.File, prefix)
+	}
+	return Keep(r, func(c *Candidate) bool {
+		return slices.ContainsFunc(c.Occurrences, matches) || slices.ContainsFunc(c.Steps, func(s Step) bool {
+			return slices.ContainsFunc(s.Occurrences, matches)
+		})
+	})
+}
+
 // mostlyParameters reports whether a candidate's shared code would be
 // mostly parameters (see clone.MostlyParameters).
 func mostlyParameters(c Candidate) bool {
@@ -912,6 +929,22 @@ func size(c Candidate) string {
 	return fmt.Sprintf("%d copies of %d lines", c.Score.Occurrences, c.Score.Lines)
 }
 
+// WriteCompact writes one line per candidate with its rank score and files.
+func WriteCompact(w io.Writer, r Report) error {
+	var b strings.Builder
+	for _, c := range r.Candidates {
+		files := make([]string, 0, len(c.Occurrences))
+		for _, o := range c.Occurrences {
+			files = append(files, o.File)
+		}
+		slices.Sort(files)
+		fmt.Fprintf(&b, "%s %s score=%d copies=%d files=%q\n",
+			c.ID, c.Kind, c.Score.DuplicatedNodes, c.Score.Occurrences, slices.Compact(files))
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
 // WriteText writes the report for a human reading a terminal.
 func WriteText(w io.Writer, r Report) error {
 	var b strings.Builder
@@ -957,6 +990,9 @@ func WriteText(w io.Writer, r Report) error {
 	}
 	fmt.Fprintf(&b, "%d candidate(s) in %d file(s), %d function(s) analysed; skipped %d generated file(s) and %d test function(s)",
 		r.Summary.Candidates, r.Summary.Files, r.Summary.Units, r.Summary.GeneratedFiles, r.Summary.TestUnits)
+	if len(r.Candidates) < r.Summary.Candidates {
+		fmt.Fprintf(&b, "; showing %d highest ranked", len(r.Candidates))
+	}
 	if r.Summary.Baselined > 0 {
 		fmt.Fprintf(&b, "; %d known candidate(s) in the baseline", r.Summary.Baselined)
 	}
