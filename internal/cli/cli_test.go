@@ -271,6 +271,15 @@ func TestCheckRespectsMinNodes(t *testing.T) {
 
 	runCode(t, 0, "check", "--format", "json", "--min-nodes", "100000", root)
 }
+func TestCheckTopLimitsJSONCandidates(t *testing.T) {
+	root := repo(t, map[string]string{"a.rs": users, "b.rs": orders, "c.rs": usersLogged})
+
+	stdout, _ := runCode(t, 1, "check", "--format", "json", "--min-nodes", "20", "--top", "1", root)
+	r := decode(t, stdout)
+	if len(r.Candidates) != 1 {
+		t.Fatalf("got %d candidates, want 1", len(r.Candidates))
+	}
+}
 
 func TestCheckTextFormat(t *testing.T) {
 	root := repo(t, map[string]string{"a.rs": users, "b.rs": orders})

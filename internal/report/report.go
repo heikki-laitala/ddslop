@@ -865,6 +865,15 @@ func differences(diffs []clone.Difference) ([]Difference, Suggestion) {
 	return out, s
 }
 
+// Top keeps the highest-scoring n candidates, preserving the summary.
+func Top(r Report, n int) Report {
+	if n <= 0 || len(r.Candidates) <= n {
+		return r
+	}
+	r.Candidates = slices.Clone(r.Candidates[:n])
+	return r
+}
+
 // WriteJSON writes the report as indented JSON.
 func WriteJSON(w io.Writer, r Report) error {
 	enc := json.NewEncoder(w)

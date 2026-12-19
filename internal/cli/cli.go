@@ -330,6 +330,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("check", checkUsage, stderr)
 	analysis := analysisFlags(fs)
 	format := fs.String("format", "", `output format, "text", "json" or "sarif" (default: text on a terminal, json otherwise)`)
+	top := fs.Int("top", 0, "only report the highest-scoring N candidates (summary still counts all candidates)")
 	diff := fs.String("diff", "", "only report candidates touching lines changed since this Git ref (committed, staged, unstaged and untracked)")
 	baselinePath := fs.String("baseline", "", "do not report duplication already recorded in this baseline file (see ddslop baseline)")
 	baselineRef := fs.String("baseline-ref", "", "do not report duplication the code at this Git ref already has, also where it moved to another file: a gate on what a change adds, with no baseline file")
@@ -361,6 +362,10 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	}
 	if limited {
 		r.Summary.Health.Limit(*failOver)
+	}
+
+	if *top > 0 {
+		r = report.Top(r, *top)
 	}
 
 	switch *format {
