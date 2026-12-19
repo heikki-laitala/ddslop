@@ -8,10 +8,6 @@ on:
         options: [Economy, Balanced, Quality]
         default: Balanced
         required: true
-      max_spend_usd:
-        description: Simulated budget in USD (no API calls)
-        type: string
-        default: '0.00'
       max_minutes:
         description: Worker deadline in minutes (1-300)
         type: number
@@ -20,11 +16,6 @@ on:
         description: Task limit (1-50)
         type: number
         default: 10
-      goal:
-        description: Demo label only. Workers create sample files on a new branch.
-        default: Test RepoCrew on ddslop
-        type: string
-        required: true
       workers:
         type: number
         description: Workers (2 to 6)
@@ -40,7 +31,6 @@ jobs:
     uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@87f62d18d7826145e4629e5294b48530e33008d9 # v1.2.0
     with:
       preset: ${{ inputs.preset }}
-      dispatch_inputs: true
       max_minutes: ${{ fromJSON(github.event.inputs.max_minutes) }}
       max_tasks: ${{ fromJSON(github.event.inputs.max_tasks) }}
       workers: ${{ fromJSON(github.event.inputs.workers) }}
