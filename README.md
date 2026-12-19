@@ -326,12 +326,24 @@ line's string literals.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--format` | text on a terminal, else JSON | `text`, `json` or `sarif` |
+| `--format` | text on a terminal, else JSON | `text`, `json`, `sarif` or `compact` |
 | `--diff REF` | off | report only candidates touching lines changed since `REF` |
+| `--path PATH` | off | report candidates with an occurrence in this file or directory relative to the analysis root |
+| `--top N` | 0 (all) | show the N highest-scoring candidates after filtering |
 | `--baseline FILE` | off | skip candidates recorded in `FILE` |
 | `--tests` | off | include all test code (without it, only copied test helpers are reported) |
 | `--min-nodes` | 50 | smallest function, in syntax nodes |
 | `--min-similarity` | 0.8 | threshold for near misses |
+
+Start with `ddslop check --format compact --top 10 .` for one line per
+candidate with its ID, kind, score (duplicated nodes), occurrence count
+and files. Use `ddslop explain --format json ID .` to inspect one result.
+Keep the same analysis, baseline and diff flags for `explain`.
+
+`--path` keeps copies outside the selected path in matching candidates.
+`--top` limits the output without changing the summary count or exit status.
+In the JSON summary, `parsed_files + unchanged_files` includes generated
+files and equals `files + generated_files`.
 
 Repository settings go in `.ddslop.yaml`; command-line flags win:
 

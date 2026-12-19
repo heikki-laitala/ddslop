@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"maps"
 	"math"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -463,6 +465,30 @@ func Keep(r Report, keep func(c *Candidate) bool) Report {
 	return r
 }
 
+// KeepPath keeps candidates touching a root-relative file or directory.
+// IDs still refer to the same candidates in the unscoped report.
+func KeepPath(r Report, path string) Report {
+	path = filepath.Clean(path)
+	if path == "." {
+		return r
+	}
+	prefix := path + string(filepath.Separator)
+	matches := func(o Occurrence) bool {
+		file := filepath.Clean(o.File)
+		return file == path || strings.HasPrefix(file, prefix)
+	}
+	r.Candidates = slices.DeleteFunc(r.Candidates, func(c Candidate) bool {
+		if slices.ContainsFunc(c.Occurrences, matches) {
+			return false
+		}
+		return !slices.ContainsFunc(c.Steps, func(step Step) bool {
+			return slices.ContainsFunc(step.Occurrences, matches)
+		})
+	})
+	r.Summary.Candidates = len(r.Candidates)
+	return r
+}
+
 // KeepChanged marks the occurrences that overlap a change and keeps only
 // the candidates with at least one, renumbering them in order.
 func KeepChanged(r Report, base string, touches func(file string, start, end int) bool) Report {
@@ -870,6 +896,27 @@ func WriteJSON(w io.Writer, r Report) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(r)
+}
+
+// WriteCompact writes one line per candidate with its score and files.
+func WriteCompact(w io.Writer, r Report) error {
+	for _, c := range r.Candidates {
+		files := make(map[string]bool)
+		for _, o := range c.Occurrences {
+			files[o.File] = true
+		}
+		for _, step := range c.Steps {
+			for _, o := range step.Occurrences {
+				files[o.File] = true
+			}
+		}
+		paths := slices.Sorted(maps.Keys(files))
+		if _, err := fmt.Fprintf(w, "%s\t%s\t%d\t%d\t%q\n",
+			c.ID, c.Kind, c.Score.DuplicatedNodes, c.Score.Occurrences, paths); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Headline is a candidate's one-line summary: its ID and kind, its extent

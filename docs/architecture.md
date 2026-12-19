@@ -2463,8 +2463,18 @@ Every JSON candidate is self-contained:
 - `suggestion.action` is `reuse-existing` when no parameters are needed and
   `extract-common` otherwise; always `extract-common` for near misses, whose
   unmatched code has to become optional.
+- `--path` filters candidates by occurrence file after baseline and diff
+  filtering. Paths are relative to the analysis root and match whole path
+  components. Matching candidates keep all their occurrences and IDs.
+  `--top` shows a prefix of the ranked result without changing the summary
+  count or exit status. Compact output gives one tab-separated line per
+  candidate with ID, kind, duplicated-node score, occurrence count and
+  sorted unique file paths.
 - The report also has a `summary` with `files`, `generated_files`, `units`,
-  `test_units`, `candidates`, the ddslop `version` and `health`: the
+  `test_units`, `candidates`, the ddslop `version` and `health`.
+  `files` excludes skipped generated files. The indexing counts
+  `parsed_files` and `unchanged_files` include them, so their sum equals
+  `files + generated_files`. Health includes the
   analysed lines (of the functions, structs and constants compared), the
   duplicated lines (every copy but one per duplication candidate, each
   line once, without lines only a near-miss member has) and their
@@ -2568,7 +2578,9 @@ Main flags of `check`:
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--diff <ref>` | off | only report candidates involving code changed since `<ref>` |
-| `--format` | `text` / `json` | `text`, `json`, `sarif` (`md` planned) |
+| `--path PATH` | off | report candidates with an occurrence in this file or directory relative to the analysis root |
+| `--top N` | 0 (all) | show the N highest-scoring candidates after filtering |
+| `--format` | `text` / `json` | `text`, `json`, `sarif` or `compact` |
 | `--min-similarity` | `0.8` | drop near misses below this similarity |
 | `--min-block-nodes` | `100` | drop copied blocks smaller than this (never below `--min-nodes`) |
 | `--min-near-nodes` | `150` | drop near misses of functions smaller than this (never below `--min-nodes`) |

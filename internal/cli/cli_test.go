@@ -667,3 +667,41 @@ func TestCheckDropsCandidatesThatAreMostlyParameters(t *testing.T) {
 		t.Errorf("the candidate starts at %s, want the users/orders pair", f)
 	}
 }
+
+func TestCheckLimitsRankedOutput(t *testing.T) {
+	root := committedRepo(t, map[string]string{
+		"app/users.rs":      users,
+		"app-extra/sync.rs": syncUsers, "shared/people.rs": syncPeople,
+	})
+	testutil.WriteFiles(t, root, map[string]string{"shared/orders.rs": orders})
+	args := []string{"check", "--min-nodes", "20", root}
+	full, _ := runCode(t, 1, args...)
+	all := decode(t, full)
+	if all.count() < 2 {
+		t.Fatalf("expected at least two candidates, got %d", all.count())
+	}
+	top, _ := runCode(t, 1, append(args, "--top", "1")...)
+	limited := decode(t, top)
+	if limited.count() != 1 || limited.Summary.Candidates != all.Summary.Candidates || limited.Candidates[0].ID != all.Candidates[0].ID {
+		t.Fatalf("top output should contain only the first ranked candidate with the full summary: %s", top)
+	}
+
+	filtered, _ := runCode(t, 1, append(args, "--path", "./app/")...)
+	matched := decode(t, filtered)
+	if matched.count() != 1 || matched.Summary.Candidates != 1 || len(matched.Candidates[0].Occurrences) != 2 {
+		t.Fatalf("path should match the app candidate and retain its external copy: %s", filtered)
+	}
+	c := matched.Candidates[0]
+	want, _ := runCode(t, 0, "explain", "--min-nodes", "20", c.ID, root)
+	wantContains(t, want, c.Fingerprint)
+	compact, _ := runCode(t, 1, append(args, "--path", "app/users.rs", "--format", "compact")...)
+	wantContains(t, compact, fmt.Sprintf("%s\t%s\t%d\t2\t", c.ID, c.Kind, c.Score.DuplicatedNodes), filepath.Join("app", "users.rs"), filepath.Join("shared", "orders.rs"))
+	if strings.Count(compact, "\n") != 1 {
+		t.Fatalf("compact should print one line per candidate: %q", compact)
+	}
+	runCode(t, 0, append(args, "--path", "missing")...)
+	runCode(t, 1, append(args, "--diff", "HEAD", "--path", "app")...)
+	runCode(t, 0, append(args, "--diff", "HEAD", "--path", "app-extra")...)
+	wantError(t, "--path", append(args, "--path", "../outside")...)
+	wantError(t, "--top", append(args, "--top", "-1")...)
+}

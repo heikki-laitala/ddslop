@@ -94,7 +94,7 @@ pull request. Exits 0 when nothing is found, 1 when candidates are found,
 has are not reported, also where the change moved them to another file:
 "--baseline-ref origin/main" in a pull request fails only on what it adds,
 with no baseline file to keep. With --fail-over N, it exits 1 only when the repository's
-duplication percentage is above N, still reporting every candidate: a
+duplication percentage is above N: a
 softer gate for an existing codebase.
 
 Flags:
@@ -329,13 +329,21 @@ func configured[T any](given map[string]bool, name string, setting, flagValue *T
 func runCheck(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("check", checkUsage, stderr)
 	analysis := analysisFlags(fs)
-	format := fs.String("format", "", `output format, "text", "json" or "sarif" (default: text on a terminal, json otherwise)`)
+	format := fs.String("format", "", `output format, "text", "json", "sarif" or "compact" (default: text on a terminal, json otherwise)`)
 	diff := fs.String("diff", "", "only report candidates touching lines changed since this Git ref (committed, staged, unstaged and untracked)")
+	path := fs.String("path", "", "only report candidates touching this file or directory relative to the analysis root")
+	top := fs.Int("top", 0, "show only the N highest-scoring candidates (0 shows all)")
 	baselinePath := fs.String("baseline", "", "do not report duplication already recorded in this baseline file (see ddslop baseline)")
 	baselineRef := fs.String("baseline-ref", "", "do not report duplication the code at this Git ref already has, also where it moved to another file: a gate on what a change adds, with no baseline file")
 	failOver := fs.Float64("fail-over", 0, "exit 1 only when the repository's duplication percentage is above this, instead of on any candidate (candidates are still reported)")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
+	}
+	if *top < 0 {
+		return fail(stderr, fmt.Errorf("--top %d must be non-negative", *top))
+	}
+	if *path != "" && !filepath.IsLocal(*path) {
+		return fail(stderr, fmt.Errorf("--path %q must be relative to and within the analysis root", *path))
 	}
 	limited := false
 	fs.Visit(func(f *flag.Flag) { limited = limited || f.Name == "fail-over" })
@@ -351,7 +359,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	if *format, err = outputFormat(*format, stdout, "text", "json", "sarif"); err != nil {
+	if *format, err = outputFormat(*format, stdout, "text", "json", "sarif", "compact"); err != nil {
 		return fail(stderr, err)
 	}
 
@@ -363,9 +371,18 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		r.Summary.Health.Limit(*failOver)
 	}
 
+	if *path != "" {
+		r = report.KeepPath(r, *path)
+	}
+	if *top > 0 && *top < len(r.Candidates) {
+		r.Candidates = r.Candidates[:*top]
+	}
+
 	switch *format {
 	case "text":
 		err = report.WriteText(stdout, r)
+	case "compact":
+		err = report.WriteCompact(stdout, r)
 	case "sarif":
 		err = report.WriteSARIF(stdout, r, versionString())
 	default:
@@ -383,7 +400,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		}
 		return exitClean
 	}
-	if len(r.Candidates) > 0 {
+	if r.Summary.Candidates > 0 {
 		return exitFound
 	}
 	return exitClean
