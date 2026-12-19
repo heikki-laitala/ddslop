@@ -218,7 +218,7 @@ func declaringFile(t *testing.T, root, name string) string {
 	t.Helper()
 	decl := regexp.MustCompile(`(?m)^(func ` + name + `\(|const ` + name + ` |\t` + name + `\b)`)
 	var found string
-	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, _ error) error { //nolint:gosec // the test's own temporary module
+	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, _ error) error {
 		if found == "" && !d.IsDir() && strings.HasSuffix(p, ".go") {
 			if src, err := os.ReadFile(p); err == nil && decl.Match(src) { //nolint:gosec // a generated module's file
 				found = p

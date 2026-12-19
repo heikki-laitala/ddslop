@@ -141,7 +141,7 @@ func replace(target string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(tmp.Name()) }() //nolint:gosec // our temporary file; gone after the rename
+	defer func() { _ = os.Remove(tmp.Name()) }()
 	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
 		return err
@@ -152,5 +152,5 @@ func replace(target string, data []byte) error {
 	if err := os.Chmod(tmp.Name(), 0o755); err != nil { //nolint:gosec // an executable
 		return err
 	}
-	return os.Rename(tmp.Name(), target) //nolint:gosec // our temporary file over the running executable
+	return os.Rename(tmp.Name(), target)
 }

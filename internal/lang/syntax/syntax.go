@@ -150,7 +150,7 @@ func CountKind(n *sitter.Node, kind string) int {
 
 // Line converts a tree-sitter position to a 1-based line number.
 func Line(p sitter.Point) int {
-	return int(p.Row) + 1 //nolint:gosec // a row count always fits in int
+	return int(p.Row) + 1
 }
 
 // CountNodes counts the syntax nodes of a subtree, comments left out.

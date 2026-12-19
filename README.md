@@ -75,7 +75,7 @@ without asking), `--dir DIR`, `--version V` (a release tag such as
 
 ### From source
 
-Needs Go 1.25 and a C compiler, since tree-sitter and SQLite are C:
+Needs Go 1.27.5 and a C compiler, since tree-sitter and SQLite are C:
 
 ```sh
 go install github.com/heikki-laitala/ddslop@latest

@@ -214,7 +214,7 @@ func runStats(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	path := filepath.Join(root, indexPath)
-	info, err := os.Stat(path) //nolint:gosec // the index under the analysed root
+	info, err := os.Stat(path)
 	if err != nil {
 		return fail(stderr, fmt.Errorf("no index at %s; run ddslop index first", path))
 	}
