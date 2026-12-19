@@ -675,6 +675,7 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	defer func() { _ = db.Close() }()
 	threads := threadCount()
 
+	crates := packages(root, files)
 	summary := report.Summary{ParsedFiles: stats.Parsed, UnchangedFiles: stats.Unchanged}
 	var units []unit.Unit
 	var structs []unit.Struct
@@ -690,7 +691,7 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		} else {
 			summary.Files++
 		}
-		if !opts.tests && languageOf(f.Path) == "rust" && strings.Contains("/"+filepath.ToSlash(f.Path), "/examples/") {
+		if !opts.tests && isRustExample(f.Path, crates.Libraries) {
 			if !f.Generated {
 				d := traitDecls["rust"]
 				for _, im := range f.Decls.Impls {
@@ -772,7 +773,6 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		FrequentDuplicated: frequentBlockDuplicated,
 	}, reported)
 	g, traits := callGraph(root, analysisFiles)
-	crates := packages(root, files)
 	internal := internalCrates(root, files, crates)
 	flows := parallelFlows(g, traits, opts.minNodes)
 	found, conventions := drifts(units, crates, judged)

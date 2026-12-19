@@ -4,6 +4,8 @@ import "testing"
 
 func TestCheckIncludesRustExamplesOnlyWithTests(t *testing.T) {
 	root := repo(t, map[string]string{
+		"nested/Cargo.toml":              "[package]\nname = \"nested\"\n",
+		"src/examples/mod.rs":            "fn library_example() {}",
 		"examples/users.rs":              users,
 		"nested/examples/orders/main.rs": orders,
 		"src/lib.rs":                     unrelated,
@@ -11,8 +13,8 @@ func TestCheckIncludesRustExamplesOnlyWithTests(t *testing.T) {
 	})
 
 	stdout, _ := runCode(t, 0, "check", "--format", "json", "--min-nodes", "20", root)
-	if got := decode(t, stdout).Summary.Units; got != 2 {
-		t.Errorf("default check analysed %d functions, want the Rust library and Go command", got)
+	if got := decode(t, stdout).Summary.Units; got != 3 {
+		t.Errorf("default check analysed %d functions, want the Rust library, its examples module and the Go command", got)
 	}
 
 	stdout, _ = runCode(t, 1, "check", "--format", "json", "--min-nodes", "20", "--tests", root)
