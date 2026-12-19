@@ -980,7 +980,8 @@ duplication, and are dropped below a threshold.
   candidates there and kept all 12 audited real targets.
 - Rust files under `examples/` are excluded from `check` findings by
   default. Their references still count when checking whether library code
-  is used. `--tests` includes the examples in analysis.
+  is used, and their trait implementations count toward the total for
+  library traits. `--tests` includes the examples in analysis.
 - Test code is skipped by default and counted in the summary (`test_units`);
   `--tests` includes it. In Rust, test code is a function with a test
   attribute (`#[test]`, `#[tokio::test]`, `#[rstest]`, `#[test_case]`), a

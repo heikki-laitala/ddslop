@@ -672,6 +672,15 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 			summary.Files++
 		}
 		if !opts.tests && languageOf(f.Path) == "rust" && strings.Contains("/"+filepath.ToSlash(f.Path), "/examples/") {
+			if !f.Generated {
+				d := traitDecls["rust"]
+				for _, im := range f.Decls.Impls {
+					// Count example impls like test doubles without reporting them.
+					im.Test = true
+					d.Impls = append(d.Impls, im)
+				}
+				traitDecls["rust"] = d
+			}
 			continue
 		}
 		analysisFiles = append(analysisFiles, f)

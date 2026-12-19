@@ -21,3 +21,23 @@ func TestCheckIncludesRustExamplesOnlyWithTests(t *testing.T) {
 		t.Fatalf("with --tests: want one clone of the two examples, got %+v", r.Candidates)
 	}
 }
+
+func TestCheckKeepsTraitsRustExamplesImplement(t *testing.T) {
+	root := repo(t, map[string]string{
+		"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\npublish = false\n",
+		"src/lib.rs": `pub trait Store { fn put(&self); }
+pub struct LibraryStore;
+impl Store for LibraryStore { fn put(&self) {} }
+`,
+		"examples/demo.rs": `use demo::Store;
+struct Demo;
+impl Store for Demo { fn put(&self) {} }
+
+trait Local { fn show(&self); }
+impl Local for Demo { fn show(&self) {} }
+
+fn main() { Demo.put(); Demo.show(); }
+`,
+	})
+	runCode(t, 0, "check", "--format", "json", root)
+}
