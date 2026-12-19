@@ -79,9 +79,9 @@ blocks of statements inside larger functions, features running the same
 pipeline, structs with the same fields, constants declared twice or
 written inline, unused public functions of unpublished crates, wrappers
 that only forward their parameters, and traits with a single
-implementation. Generated files are skipped, and so is test code unless
---tests is given. Extracted functions are kept in an index at
-<path>/.ddslop/index.db so unchanged files are not parsed again. Files
+implementation. Generated files are skipped. Test code and Rust example
+programs are skipped unless --tests is given. Extracted functions are kept
+in <path>/.ddslop/index.db so unchanged files are not parsed again. Files
 are parsed on half the CPU cores; set DDSLOP_INDEX_THREADS to change
 that.
 
@@ -294,7 +294,7 @@ func analysisFlags(fs *flag.FlagSet) func(root string) (options, error) {
 	minNodes := fs.Int("min-nodes", defaultMinNodes, "ignore functions with fewer syntax nodes than this")
 	minBlockNodes := fs.Int("min-block-nodes", 100, "ignore copied blocks inside functions with fewer syntax nodes than this (never below --min-nodes)")
 	minNearNodes := fs.Int("min-near-nodes", 150, "ignore near-miss copies of functions with fewer syntax nodes than this (never below --min-nodes)")
-	tests := fs.Bool("tests", false, "include test functions, test modules and test files")
+	tests := fs.Bool("tests", false, "include test code and Rust example programs in check")
 	minSim := fs.Float64("min-similarity", 0.8, "report near-miss copies at least this similar, above 0 and at most 1")
 	return func(root string) (options, error) {
 		cfg, err := config.Load(root)
@@ -655,6 +655,13 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	}
 	defer func() { _ = db.Close() }()
 	threads := threadCount()
+	crates := packages(root, files)
+	indexed := files
+	if !opts.tests {
+		files = slices.DeleteFunc(slices.Clone(files), func(f index.File) bool {
+			return codemap.IsRustExample(f.Path, crates)
+		})
+	}
 
 	summary := report.Summary{ParsedFiles: stats.Parsed, UnchangedFiles: stats.Unchanged}
 	var units []unit.Unit
@@ -736,14 +743,14 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		FrequentDuplicated: frequentBlockDuplicated,
 	}, reported)
 	g, traits := callGraph(root, files)
-	crates := packages(root, files)
 	internal := internalCrates(root, files, crates)
 	flows := parallelFlows(g, traits, opts.minNodes)
 	found, conventions := drifts(units, crates, judged)
 	importedWhole := wholeImported(root, files)
 	// The public items of these files are used by name only, if at all.
 	namedOnly := func(file string) bool { return internal(file) && !importedWhole[file] }
-	words, err := wordCounts(root, files)
+	// Example programs can still use production items even when skipped.
+	words, err := wordCounts(root, indexed)
 	if err != nil {
 		return report.Report{}, nil, err
 	}

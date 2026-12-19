@@ -132,6 +132,24 @@ func packageOf(file string, crates *Packages) (string, bool) {
 	}
 }
 
+// IsRustExample reports whether a Rust file is under its Cargo package's
+// examples directory. Without a manifest, use examples at the scan root.
+func IsRustExample(file string, crates *Packages) bool {
+	if !strings.HasSuffix(file, ".rs") {
+		return false
+	}
+	file = filepath.ToSlash(file)
+	dir, found := packageOf(file, crates)
+	if !found {
+		return len(crates.names()) == 0 && strings.HasPrefix(file, "examples/")
+	}
+	if !strings.HasPrefix(file, path.Join(dir, "examples")+"/") {
+		return false
+	}
+	_, _, _, library := crates.libraries().Locate(file)
+	return !library
+}
+
 // Module returns the module a file belongs to: a Go or TypeScript file's
 // directory, or a Rust file's crate with the module directly under it
 // ("acme_ledger::store"). crates maps a crate directory to the name code
