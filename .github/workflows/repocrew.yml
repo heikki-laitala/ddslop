@@ -1,22 +1,24 @@
-name: RepoCrew
+name: RepoCrew Factory
 on:
   workflow_dispatch:
     inputs:
-      strategy:
-        description: Execution strategy
+      mode:
+        description: Demo uses sample files. Codex requires OpenAI and state keys.
         type: choice
-        options: [factory, hill-climb]
-        default: factory
+        options: [demo, codex]
+        default: demo
         required: true
-      direction:
-        description: Hill climbing metric direction
+      goal:
+        type: string
+        description: Coding goal (public in logs, ignored in demo)
+        default: Test RepoCrew on ddslop
+        required: true
+      workers:
         type: choice
-        options: [minimize, maximize]
-        default: minimize
-      patience:
-        description: Stop after this many rounds without improvement (1-50)
-        type: number
-        default: 3
+        description: Maximum concurrent workers
+        options: ['2', '3', '4', '5', '6']
+        default: '3'
+        required: true
       preset:
         description: Model preset
         type: choice
@@ -32,7 +34,7 @@ on:
         type: number
         default: 60
       max_tasks:
-        description: Task or hill-climbing round limit (1-50)
+        description: Task limit (1-50)
         type: number
         default: 10
       delivery:
@@ -41,23 +43,6 @@ on:
         options: [branch, pull-requests, auto-merge]
         default: branch
         required: true
-      mode:
-        description: Demo uses sample files. Codex requires OpenAI and state keys.
-        type: choice
-        options: [demo, codex]
-        default: demo
-        required: true
-      workers:
-        type: choice
-        description: Maximum concurrent workers
-        options: ['2', '3', '4', '5', '6']
-        default: '3'
-        required: true
-      goal:
-        type: string
-        description: Coding goal (public in logs, ignored in demo)
-        default: Test RepoCrew on ddslop
-        required: true
 
 permissions:
   contents: write
@@ -65,14 +50,9 @@ permissions:
 
 jobs:
   factory:
-    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@0e8a2881f7492f4dd0ae7faaa68b0a1f6272fd37 # v1.3.1
+    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@263546e32323be72a202f24aa8ca12fb99d9b5cb # v1.4.0
     with:
-      strategy: ${{ inputs.strategy }}
-      direction: ${{ inputs.direction }}
-      patience: ${{ fromJSON(github.event.inputs.patience) }}
-      benchmark: ${{ vars.REPOCREW_BENCHMARK }}
-      benchmark_image: ${{ vars.REPOCREW_BENCHMARK_IMAGE }}
-      editable: ${{ vars.REPOCREW_EDITABLE }}
+      strategy: factory
       preset: ${{ inputs.preset }}
       dispatch_inputs: true
       max_minutes: ${{ fromJSON(github.event.inputs.max_minutes) }}
@@ -80,6 +60,13 @@ jobs:
       workers: ${{ fromJSON(github.event.inputs.workers) }}
       delivery: ${{ inputs.delivery }}
       mode: ${{ inputs.mode }}
+      worker_dockerfile: |
+        FROM golang:1.27.5-bookworm@sha256:c86144cee9ad7147914f483dad1b52a6442f6330eb5f092b9647d1719822990c
+        WORKDIR /deps
+        COPY go.mod go.sum ./
+        RUN go mod download
+        ENV GOPROXY=off GOTOOLCHAIN=local GOMAXPROCS=2
+      worker_check: go test -p 2 ./...
       verify: |
         make test
         make build
