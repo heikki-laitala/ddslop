@@ -59,7 +59,7 @@ permissions:
 
 jobs:
   factory:
-    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@6abfd0e294c301509051fc116ad8cdc0808cb291 # v1.9.3
+    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@b0059607e610a4fb605fe07be5014756423d0b35 # v1.10.0
     with:
       strategy: hill-climb
       direction: ${{ inputs.direction }}
