@@ -41,6 +41,14 @@ impl Render for Page {
     fn render(&self) {}
 }
 
+trait Paint {
+    fn paint(&self);
+}
+
+impl Paint for Page {
+    fn paint(&self) {}
+}
+
 pub trait Preview {
     fn preview(&self);
 }
@@ -55,6 +63,10 @@ impl Render for Demo {
 
 impl Preview for Demo {
     fn preview(&self) {}
+}
+
+trait Paint {
+    fn paint(&self);
 }
 
 trait Local {

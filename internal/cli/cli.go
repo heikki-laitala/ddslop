@@ -669,9 +669,13 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	for _, f := range indexed {
 		if !opts.tests && codemap.IsRustExample(f.Path, crates) {
 			if !f.Generated {
-				// Like a test double, an example impl counts toward the
-				// total but cannot be the impl named in a finding.
+				// Count example declarations when matching trait names and
+				// implementations, while excluding them from findings.
 				d := traitDecls["rust"]
+				for _, tr := range f.Decls.Traits {
+					tr.Test = true
+					d.Traits = append(d.Traits, tr)
+				}
 				for _, im := range f.Decls.Impls {
 					im.Test = true
 					d.Impls = append(d.Impls, im)
