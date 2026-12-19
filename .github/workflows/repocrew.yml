@@ -9,7 +9,7 @@ on:
         default: demo
         required: true
       debug:
-        description: Show diagnostic categories and tracked Go source locations
+        description: Show diagnostics, Go file locations, failed test names and missing symbols in public logs
         type: boolean
         default: false
       debug_run:
@@ -58,7 +58,7 @@ permissions:
 
 jobs:
   factory:
-    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@a68ceeec167edae28f58071a5b0054b842fe0a1f # v1.7.0
+    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@68d2c8340f1ad1cc0390bcb9f5434974ef3083ea # v1.7.1
     with:
       strategy: factory
       debug: ${{ inputs.debug }}
