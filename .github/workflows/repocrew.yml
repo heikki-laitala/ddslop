@@ -42,9 +42,9 @@ jobs:
       preset: ${{ inputs.preset }}
       goal: ${{ inputs.goal }}
       max_spend_usd: ${{ inputs.max_spend_usd }}
-      max_minutes: ${{ inputs.max_minutes }}
-      max_tasks: ${{ inputs.max_tasks }}
-      workers: ${{ inputs.workers }}
+      max_minutes: ${{ fromJSON(github.event.inputs.max_minutes) }}
+      max_tasks: ${{ fromJSON(github.event.inputs.max_tasks) }}
+      workers: ${{ fromJSON(github.event.inputs.workers) }}
       mode: demo
       delivery: branch
       verify: |
