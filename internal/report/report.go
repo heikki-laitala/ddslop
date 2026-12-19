@@ -486,6 +486,29 @@ func KeepChanged(r Report, base string, touches func(file string, start, end int
 	return r
 }
 
+// KeepPath keeps only candidates with occurrences under files whose path
+// has the given prefix, renumbering them in order.
+func KeepPath(r Report, prefix string) Report {
+	if prefix == "" {
+		return r
+	}
+	return Keep(r, func(c *Candidate) bool {
+		for _, o := range c.Occurrences {
+			if strings.HasPrefix(o.File, prefix) {
+				return true
+			}
+		}
+		for _, s := range c.Steps {
+			for _, o := range s.Occurrences {
+				if strings.HasPrefix(o.File, prefix) {
+					return true
+				}
+			}
+		}
+		return false
+	})
+}
+
 // mostlyParameters reports whether a candidate's shared code would be
 // mostly parameters (see clone.MostlyParameters).
 func mostlyParameters(c Candidate) bool {

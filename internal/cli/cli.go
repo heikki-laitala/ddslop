@@ -330,6 +330,8 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("check", checkUsage, stderr)
 	analysis := analysisFlags(fs)
 	format := fs.String("format", "", `output format, "text", "json" or "sarif" (default: text on a terminal, json otherwise)`)
+	top := fs.Int("top", 0, "report at most this many candidates with the highest score")
+	path := fs.String("path", "", "only report candidates touching paths with this prefix")
 	diff := fs.String("diff", "", "only report candidates touching lines changed since this Git ref (committed, staged, unstaged and untracked)")
 	baselinePath := fs.String("baseline", "", "do not report duplication already recorded in this baseline file (see ddslop baseline)")
 	baselineRef := fs.String("baseline-ref", "", "do not report duplication the code at this Git ref already has, also where it moved to another file: a gate on what a change adds, with no baseline file")
@@ -354,10 +356,16 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	if *format, err = outputFormat(*format, stdout, "text", "json", "sarif"); err != nil {
 		return fail(stderr, err)
 	}
+	if *top < 0 {
+		return fail(stderr, fmt.Errorf("--top must be at least 0, got %d", *top))
+	}
 
-	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef})
+	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef, path: *path})
 	if err != nil {
 		return fail(stderr, err)
+	}
+	if *top > 0 && len(r.Candidates) > *top {
+		r.Candidates = r.Candidates[:*top]
 	}
 	if limited {
 		r.Summary.Health.Limit(*failOver)
@@ -393,7 +401,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 // changed since diff, and to those neither the baseline file nor the code
 // at baselineRef already has.
 type filters struct {
-	diff, baseline, baselineRef string
+	diff, baseline, baselineRef, path string
 }
 
 // filteredCheck analyses root and narrows the candidates as check reports
@@ -434,6 +442,9 @@ func filteredCheck(root string, opts options, f filters) (report.Report, error) 
 	}
 	if f.diff != "" {
 		r = report.KeepChanged(r, f.diff, changes.Touches)
+	}
+	if f.path != "" {
+		r = report.KeepPath(r, f.path)
 	}
 	return r, nil
 }

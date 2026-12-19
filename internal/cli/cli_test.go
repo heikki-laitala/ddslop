@@ -653,6 +653,40 @@ const debugMessages = `impl fmt::Debug for MessagesTurn {
 }
 `
 
+func TestCheckPathFilterKeepsMatchingCandidates(t *testing.T) {
+	root := repo(t, map[string]string{
+		"app/a.rs": users,
+		"lib/b.rs": orders,
+	})
+
+	code, stdout, _ := run("check", "--format", "json", "--min-nodes", "20", "--path", "app/", root)
+	r := decode(t, stdout)
+	if code != 1 || len(r.Candidates) != 1 || r.Candidates[0].Occurrences[0].File != "app/a.rs" {
+		t.Errorf("path filter code %d candidates %+v, want one candidate from app/a.rs", code, r.Candidates)
+	}
+}
+
+func TestCheckTopLimitsReportedCandidates(t *testing.T) {
+	root := repo(t, map[string]string{
+		"a.rs": users,
+		"b.rs": usersLogged,
+		"c.rs": usersChecked,
+	})
+
+	code, stdout, _ := run("check", "--format", "json", "--min-nodes", "20", "--min-near-nodes", "20", "--top", "1", root)
+	r := decode(t, stdout)
+	if code != 1 || len(r.Candidates) != 1 || r.Summary.Candidates != 1 {
+		t.Errorf("top output code %d candidates %+v, want one reported candidate", code, r.Candidates)
+	}
+	if r.Summary.Files != 3 || r.Summary.Units != 3 {
+		t.Errorf("summary = %+v, want the full analysis counts", r.Summary)
+	}
+}
+
+func TestCheckTopRejectsNegativeValues(t *testing.T) {
+	wantError(t, "--top must be at least 0", "check", "--top", "-1", repo(t, map[string]string{"a.rs": users}))
+}
+
 func TestCheckDropsCandidatesThatAreMostlyParameters(t *testing.T) {
 	// The two Debug impls share a shape but differ in 5 places within 88
 	// nodes: extracting them would turn most of the body into arguments.
