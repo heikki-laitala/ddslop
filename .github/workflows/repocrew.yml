@@ -37,11 +37,10 @@ permissions:
 
 jobs:
   factory:
-    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@d5d2c74d7a757f6e9f956bf109dc16c0881ceed7 # v1.1.0
+    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@87f62d18d7826145e4629e5294b48530e33008d9 # v1.2.0
     with:
       preset: ${{ inputs.preset }}
-      goal: ${{ inputs.goal }}
-      max_spend_usd: ${{ inputs.max_spend_usd }}
+      dispatch_inputs: true
       max_minutes: ${{ fromJSON(github.event.inputs.max_minutes) }}
       max_tasks: ${{ fromJSON(github.event.inputs.max_tasks) }}
       workers: ${{ fromJSON(github.event.inputs.workers) }}
