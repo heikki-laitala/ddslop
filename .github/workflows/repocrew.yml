@@ -50,7 +50,7 @@ permissions:
 
 jobs:
   factory:
-    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@29b7ba909b9218e1d46078e8d4b589ed5ec7b9fd # v1.5.0
+    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@0bee503d8d6e4740effda76dff7894cbac121d51 # v1.6.0
     with:
       strategy: factory
       preset: ${{ inputs.preset }}
