@@ -1,0 +1,27 @@
+*** Begin Patch
+*** Update File: internal/report/report.go
+@@
+ func (r Report) Top(limit int) Report {
+@@
+ }
++
++// KeepExamples filters a report to example-program candidates, or excludes them when include is false.
++func KeepExamples(r Report, include bool) Report {
++	kept := r.Candidates[:0]
++	for _, c := range r.Candidates {
++		hasExample := false
++		for _, o := range c.Occurrences {
++			if strings.Contains(o.File, "/examples/") || strings.HasPrefix(o.File, "examples/") {
++				hasExample = true
++				break
++			}
++		}
++		if hasExample == include {
++			kept = append(kept, c)
++		}
++	}
++	r.Candidates = kept
++	r.Summary.Candidates = len(kept)
++	return r
++}
+*** End Patch

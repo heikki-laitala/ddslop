@@ -331,6 +331,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	analysis := analysisFlags(fs)
 	format := fs.String("format", "", `output format, "text", "json" or "sarif" (default: text on a terminal, json otherwise)`)
 	top := fs.Int("top", 0, "report only this many highest-scoring candidates")
+	examples := fs.Bool("examples", false, "include example programs")
 	diff := fs.String("diff", "", "only report candidates touching lines changed since this Git ref (committed, staged, unstaged and untracked)")
 	pathFilter := fs.String("path", "", "only report candidates with an occurrence under this path")
 	baselinePath := fs.String("baseline", "", "do not report duplication already recorded in this baseline file (see ddslop baseline)")
@@ -357,7 +358,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, err)
 	}
 
-	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef, path: *pathFilter})
+	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef, path: *pathFilter, examples: *examples})
 	if err != nil {
 		return fail(stderr, err)
 	}
@@ -399,6 +400,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 // at baselineRef already has.
 type filters struct {
 	diff, baseline, baselineRef, path string
+	examples                          bool
 }
 
 // filteredCheck analyses root and narrows the candidates as check reports
@@ -429,6 +431,9 @@ func filteredCheck(root string, opts options, f filters) (report.Report, error) 
 	r, _, err := check(root, opts, known.Conventions)
 	if err != nil {
 		return report.Report{}, err
+	}
+	if !f.examples {
+		r = report.KeepExamples(r, false)
 	}
 	if f.baseline != "" || f.baselineRef != "" {
 		current, err := functionsAt(root)

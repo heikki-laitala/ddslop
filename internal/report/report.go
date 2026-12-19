@@ -35,6 +35,26 @@ func (r Report) Top(limit int) Report {
 	return r
 }
 
+// KeepExamples filters a report to example-program candidates, or excludes them when include is false.
+func KeepExamples(r Report, include bool) Report {
+	kept := r.Candidates[:0]
+	for _, c := range r.Candidates {
+		hasExample := false
+		for _, o := range c.Occurrences {
+			if strings.Contains(o.File, "/examples/") || strings.HasPrefix(o.File, "examples/") {
+				hasExample = true
+				break
+			}
+		}
+		if hasExample == include {
+			kept = append(kept, c)
+		}
+	}
+	r.Candidates = kept
+	r.Summary.Candidates = len(kept)
+	return r
+}
+
 // KeepPath filters a report to candidates with at least one occurrence under path.
 func KeepPath(r Report, path string) Report {
 	if path == "" {
