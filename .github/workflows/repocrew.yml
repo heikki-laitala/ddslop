@@ -1,25 +1,62 @@
-name: RepoCrew (demo)
+name: RepoCrew
 on:
   workflow_dispatch:
     inputs:
+      strategy:
+        description: Execution strategy
+        type: choice
+        options: [factory, hill-climb]
+        default: factory
+        required: true
+      direction:
+        description: Hill climbing metric direction
+        type: choice
+        options: [minimize, maximize]
+        default: minimize
+      patience:
+        description: Stop after this many rounds without improvement (1-50)
+        type: number
+        default: 3
       preset:
-        description: Model preset (simulated)
+        description: Model preset
         type: choice
         options: [Economy, Balanced, Quality]
         default: Balanced
         required: true
+      max_spend_usd:
+        description: OpenAI token budget in USD (visible in run logs)
+        type: string
+        default: '0.00'
       max_minutes:
         description: Worker deadline in minutes (1-300)
         type: number
         default: 60
       max_tasks:
-        description: Task limit (1-50)
+        description: Task or hill-climbing round limit (1-50)
         type: number
         default: 10
+      delivery:
+        description: Delivery for live runs
+        type: choice
+        options: [branch, pull-requests, auto-merge]
+        default: branch
+        required: true
+      mode:
+        description: Demo uses sample files. Codex requires OpenAI and state keys.
+        type: choice
+        options: [demo, codex]
+        default: demo
+        required: true
       workers:
-        type: number
-        description: Workers (2 to 6)
-        default: 3
+        type: choice
+        description: Maximum concurrent workers
+        options: ['2', '3', '4', '5', '6']
+        default: '3'
+        required: true
+      goal:
+        type: string
+        description: Coding goal (public in logs, ignored in demo)
+        default: Test RepoCrew on ddslop
         required: true
 
 permissions:
@@ -28,16 +65,27 @@ permissions:
 
 jobs:
   factory:
-    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@87f62d18d7826145e4629e5294b48530e33008d9 # v1.2.0
+    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@ddd64e8580faa839a4c959b8d9d55f4ab5f65fa1 # v1.3.0
     with:
+      strategy: ${{ inputs.strategy }}
+      direction: ${{ inputs.direction }}
+      patience: ${{ fromJSON(github.event.inputs.patience) }}
+      benchmark: ${{ vars.REPOCREW_BENCHMARK }}
+      benchmark_image: ${{ vars.REPOCREW_BENCHMARK_IMAGE }}
+      editable: ${{ vars.REPOCREW_EDITABLE }}
       preset: ${{ inputs.preset }}
+      dispatch_inputs: true
       max_minutes: ${{ fromJSON(github.event.inputs.max_minutes) }}
       max_tasks: ${{ fromJSON(github.event.inputs.max_tasks) }}
       workers: ${{ fromJSON(github.event.inputs.workers) }}
-      mode: demo
-      delivery: branch
+      delivery: ${{ inputs.delivery }}
+      mode: ${{ inputs.mode }}
       verify: |
         make test
         make build
         scripts/smoke-test.sh bin/ddslop
         bin/ddslop check --format text --tests --min-nodes 30 --min-block-nodes 80 .
+    secrets:
+      REPOCREW_TOKEN: ${{ inputs.mode == 'codex' && inputs.delivery != 'branch' && secrets.REPOCREW_TOKEN || '' }}
+      REPOCREW_STATE_KEY: ${{ inputs.mode == 'codex' && secrets.REPOCREW_STATE_KEY || '' }}
+      OPENAI_API_KEY: ${{ inputs.mode == 'codex' && secrets.OPENAI_API_KEY || '' }}
