@@ -113,7 +113,7 @@ type comment struct {
 func collectComments(n *sitter.Node, src []byte) []comment {
 	if n.IsExtra() && strings.Contains(n.Kind(), "comment") {
 		start := n.StartPosition()
-		lineStart := int(n.StartByte()) - int(start.Column) //nolint:gosec // byte offsets of a source file fit in int
+		lineStart := int(n.StartByte()) - int(start.Column)
 		before := src[lineStart:n.StartByte()]
 		end := Line(n.EndPosition())
 		if n.EndPosition().Column == 0 {

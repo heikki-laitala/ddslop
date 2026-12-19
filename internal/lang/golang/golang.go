@@ -432,7 +432,7 @@ func (g grammar) valueOf(values *sitter.Node, i, names uint, src []byte) syntax.
 	case values.NamedChildCount() == names:
 		value = values.NamedChild(i)
 	case values.NamedChildCount() == 1:
-		value, result = values.NamedChild(0), int(i) //nolint:gosec // a result's position, a handful at most
+		value, result = values.NamedChild(0), int(i)
 	default:
 		return syntax.Operand{}
 	}
@@ -866,7 +866,7 @@ func constants(n *sitter.Node, path string, src []byte, test bool) []unit.Const 
 		for j, name := range names {
 			c := unit.Const{File: path, Name: name.Utf8Text(src), Line: syntax.Line(lines.StartPosition()), EndLine: syntax.Line(lines.EndPosition()),
 				Nodes: syntax.CountNodes(name), Public: source.Capitalized(name.Utf8Text(src)), Test: test, Inseparable: len(names) > 1}
-			if values == nil || j >= int(values.NamedChildCount()) { //nolint:gosec // a child count fits in int
+			if values == nil || j >= int(values.NamedChildCount()) {
 				positional = true // an implicit value repeats the one before
 			} else if v := values.NamedChild(uint(j)); containsKind(v, "iota") {
 				positional = true

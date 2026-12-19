@@ -7,8 +7,8 @@ import (
 
 func seq(s string) []uint32 {
 	out := make([]uint32, len(s))
-	for i, c := range s {
-		out[i] = uint32(c)
+	for i := range len(s) {
+		out[i] = uint32(s[i])
 	}
 	return out
 }

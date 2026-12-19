@@ -240,7 +240,7 @@ func leafValues(u unit.Unit) (positions []int, values []uint32) {
 			continue
 		}
 		h := fnv.New32a()
-		_, _ = h.Write([]byte{byte(sym)})
+		_, _ = h.Write([]byte{byte(sym & 0xff)})
 		_, _ = h.Write([]byte(u.Leaves[leaf].Text))
 		positions = append(positions, i)
 		values = append(values, h.Sum32())

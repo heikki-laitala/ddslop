@@ -9,7 +9,7 @@ Output is for coding agents (Claude Code, Codex): machine-readable and
 self-contained, with exact file paths and line ranges, what differs between
 occurrences, and a concrete suggestion an agent can act on directly.
 
-Go 1.25, module `github.com/heikki-laitala/ddslop`, MIT licensed.
+Go 1.27.5, module `github.com/heikki-laitala/ddslop`, MIT licensed.
 Dependencies compiled into the binary must be MIT, BSD or Apache-2.0.
 Design: [docs/architecture.md](docs/architecture.md); keep it in sync with
 design changes.
