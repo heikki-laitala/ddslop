@@ -1,0 +1,54 @@
+name: RepoCrew (demo)
+on:
+  workflow_dispatch:
+    inputs:
+      preset:
+        description: Model preset (simulated)
+        type: choice
+        options: [Economy, Balanced, Quality]
+        default: Balanced
+        required: true
+      max_spend_usd:
+        description: Simulated budget in USD (no API calls)
+        type: string
+        default: '0.00'
+      max_minutes:
+        description: Worker deadline in minutes (1-300)
+        type: number
+        default: 60
+      max_tasks:
+        description: Task limit (1-50)
+        type: number
+        default: 10
+      goal:
+        description: Demo label only. Workers create sample files on a new branch.
+        default: Test RepoCrew on ddslop
+        type: string
+        required: true
+      workers:
+        type: number
+        description: Workers (2 to 6)
+        default: 3
+        required: true
+
+permissions:
+  contents: write
+  issues: read
+
+jobs:
+  factory:
+    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@d5d2c74d7a757f6e9f956bf109dc16c0881ceed7 # v1.1.0
+    with:
+      preset: ${{ inputs.preset }}
+      goal: ${{ inputs.goal }}
+      max_spend_usd: ${{ inputs.max_spend_usd }}
+      max_minutes: ${{ inputs.max_minutes }}
+      max_tasks: ${{ inputs.max_tasks }}
+      workers: ${{ inputs.workers }}
+      mode: demo
+      delivery: branch
+      verify: |
+        make test
+        make build
+        scripts/smoke-test.sh bin/ddslop
+        bin/ddslop check --format text --tests --min-nodes 30 --min-block-nodes 80 .
