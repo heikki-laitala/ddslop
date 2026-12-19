@@ -340,6 +340,32 @@ func TestCheckSkipsGeneratedFilesAndCountsThem(t *testing.T) {
 	}
 }
 
+func TestCheckSkipsExamplesUnlessAsked(t *testing.T) {
+	root := repo(t, map[string]string{
+		"Cargo.toml":       "[package]
+name = "app"
+",
+		"src/lib.rs":       "pub mod examples;
+",
+		"src/examples/a.rs": "pub fn run() {}
+",
+		"src/examples/b.rs": "pub fn run() {}
+",
+	})
+
+	stdout, _ := runCode(t, 0, "check", "--format", "json", "--min-nodes", "20", root)
+	r := decode(t, stdout)
+	if r.Summary.Units != 0 || r.Summary.Files != 3 || r.Summary.GeneratedFiles != 0 || len(r.Candidates) != 0 {
+		t.Errorf("summary = %+v, candidates = %d; want the example files skipped by default", r.Summary, len(r.Candidates))
+	}
+
+	stdout, _ = runCode(t, 1, "check", "--format", "json", "--min-nodes", "20", "--tests", root)
+	r = decode(t, stdout)
+	if r.Summary.Units != 2 || len(r.Candidates) != 1 || len(r.Candidates[0].Occurrences) != 2 {
+		t.Errorf("with --tests: summary = %+v, candidates = %d; want both example functions reported", r.Summary, len(r.Candidates))
+	}
+}
+
 func TestCheckSkipsTestsUnlessAsked(t *testing.T) {
 	// The copies in test code are test cases: a helper copied between
 	// test files is reported without --tests (see testhelpers_test.go).

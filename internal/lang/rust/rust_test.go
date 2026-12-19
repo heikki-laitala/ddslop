@@ -35,6 +35,20 @@ func names(units []unit.Unit) []string {
 	return out
 }
 
+func TestIsExamplePath(t *testing.T) {
+	for path, want := range map[string]bool{
+		"examples/demo.rs":           true,
+		"crates/app/examples/demo.rs": true,
+		"src/examples/demo.rs":       true,
+		"src/lib.rs":                 false,
+		"tests/examples.rs":          false,
+	} {
+		if got := IsExamplePath(path); got != want {
+			t.Errorf("%s = %v, want %v", path, got, want)
+		}
+	}
+}
+
 func TestUnitsExtractsFunctionsAndMethods(t *testing.T) {
 	src := `use std::fmt;
 

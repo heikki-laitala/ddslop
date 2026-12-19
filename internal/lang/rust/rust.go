@@ -752,9 +752,18 @@ func ParseAs(file syntax.Source) ([]unit.Unit, unit.Decls, error) {
 	return units, decls, errors.Join(err, marked)
 }
 
+// IsExamplePath reports whether path is a Rust example program.
+func IsExamplePath(path string) bool {
+	path = filepath.ToSlash(path)
+	return strings.Contains(path, "/examples/") || strings.HasPrefix(path, "examples/")
+}
+
 // Units returns the file's units and other declarations (see Parse).
 func (s Syntax) Units() ([]unit.Unit, unit.Decls, error) {
 	path, src := s.file.Path, s.file.Src
+	if IsExamplePath(path) && !s.file.Test {
+		return nil, unit.Decls{}, nil
+	}
 	e := extractor{path: path, src: src, uses: map[[2]uint]map[string]string{}}
 	e.walk(s.root, scope{}, s.file.Test, nil)
 	units, decls := e.units, e.decls

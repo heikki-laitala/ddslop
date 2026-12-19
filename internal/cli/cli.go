@@ -677,6 +677,10 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 			summary.GeneratedFiles++
 			continue
 		}
+		if rust.IsExamplePath(f.Path) {
+			summary.Files++
+			continue
+		}
 		summary.Files++
 		for _, u := range f.Units {
 			switch {
