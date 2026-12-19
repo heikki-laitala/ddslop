@@ -1,6 +1,10 @@
 package cli
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/heikki-laitala/ddslop/internal/testutil"
+)
 
 func TestCheckCargoExamples(t *testing.T) {
 	for _, tc := range []struct {
@@ -22,4 +26,48 @@ func TestCheckCargoExamples(t *testing.T) {
 			runCode(t, 1, append(args, "--tests", root)...)
 		})
 	}
+}
+
+func TestCheckKeepsTraitsImplementedByCargoExamples(t *testing.T) {
+	root := repo(t, map[string]string{
+		"Cargo.toml": "[package]\nname = \"demo\"\npublish = false\n",
+		"src/lib.rs": `pub trait Render {
+    fn render(&self);
+}
+
+pub struct Page;
+
+impl Render for Page {
+    fn render(&self) {}
+}
+
+pub trait Preview {
+    fn preview(&self);
+}
+`,
+		"examples/demo.rs": `use demo::{Preview, Render};
+
+struct Demo;
+
+impl Render for Demo {
+    fn render(&self) {}
+}
+
+impl Preview for Demo {
+    fn preview(&self) {}
+}
+
+trait Local {
+    fn local(&self);
+}
+
+impl Local for Demo {
+    fn local(&self) {}
+}
+
+fn main() {}
+`,
+	})
+	_, stdout, _ := run("check", "--format", "json", root)
+	testutil.Lines(t, "single implementations", candidateLines(decode(t, stdout), "single-impl-trait"), nil)
 }

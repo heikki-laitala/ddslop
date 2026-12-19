@@ -649,19 +649,13 @@ func threadCount() int {
 // where it names a concern (see drifts), and returns its report with the
 // conventions measured on that code, by language.
 func check(root string, opts options, judged map[string]map[string]codemap.Convention) (report.Report, map[string]map[string]codemap.Convention, error) {
-	db, files, stats, err := openFiles(root)
+	db, indexed, stats, err := openFiles(root)
 	if err != nil {
 		return report.Report{}, nil, err
 	}
 	defer func() { _ = db.Close() }()
 	threads := threadCount()
-	crates := packages(root, files)
-	indexed := files
-	if !opts.tests {
-		files = slices.DeleteFunc(slices.Clone(files), func(f index.File) bool {
-			return codemap.IsRustExample(f.Path, crates)
-		})
-	}
+	crates := packages(root, indexed)
 
 	summary := report.Summary{ParsedFiles: stats.Parsed, UnchangedFiles: stats.Unchanged}
 	var units []unit.Unit
@@ -671,7 +665,22 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	var funcTypes []unit.FuncType
 	traitDecls := map[string]unit.Decls{} // each language's, test code included, for traits
 	var helpers []unit.Unit               // test code's helpers, fakes and fixtures, without --tests
-	for _, f := range files {
+	var files []index.File
+	for _, f := range indexed {
+		if !opts.tests && codemap.IsRustExample(f.Path, crates) {
+			if !f.Generated {
+				// Like a test double, an example impl counts toward the
+				// total but cannot be the impl named in a finding.
+				d := traitDecls["rust"]
+				for _, im := range f.Decls.Impls {
+					im.Test = true
+					d.Impls = append(d.Impls, im)
+				}
+				traitDecls["rust"] = d
+			}
+			continue
+		}
+		files = append(files, f)
 		if f.Generated {
 			summary.GeneratedFiles++
 			continue
