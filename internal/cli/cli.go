@@ -294,7 +294,7 @@ func analysisFlags(fs *flag.FlagSet) func(root string) (options, error) {
 	minNodes := fs.Int("min-nodes", defaultMinNodes, "ignore functions with fewer syntax nodes than this")
 	minBlockNodes := fs.Int("min-block-nodes", 100, "ignore copied blocks inside functions with fewer syntax nodes than this (never below --min-nodes)")
 	minNearNodes := fs.Int("min-near-nodes", 150, "ignore near-miss copies of functions with fewer syntax nodes than this (never below --min-nodes)")
-	tests := fs.Bool("tests", false, "include test functions, test modules and test files")
+	tests := fs.Bool("tests", false, "include all test code and Rust examples")
 	minSim := fs.Float64("min-similarity", 0.8, "report near-miss copies at least this similar, above 0 and at most 1")
 	return func(root string) (options, error) {
 		cfg, err := config.Load(root)
@@ -664,12 +664,20 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	var funcTypes []unit.FuncType
 	traitDecls := map[string]unit.Decls{} // each language's, test code included, for traits
 	var helpers []unit.Unit               // test code's helpers, fakes and fixtures, without --tests
+	analysisFiles := make([]index.File, 0, len(files))
 	for _, f := range files {
 		if f.Generated {
 			summary.GeneratedFiles++
+		} else {
+			summary.Files++
+		}
+		if !opts.tests && languageOf(f.Path) == "rust" && strings.Contains("/"+filepath.ToSlash(f.Path), "/examples/") {
 			continue
 		}
-		summary.Files++
+		analysisFiles = append(analysisFiles, f)
+		if f.Generated {
+			continue
+		}
 		for _, u := range f.Units {
 			switch {
 			case u.Test && !opts.tests && isHelper(u):
@@ -735,7 +743,7 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		FrequentLines:      frequentBlockLines,
 		FrequentDuplicated: frequentBlockDuplicated,
 	}, reported)
-	g, traits := callGraph(root, files)
+	g, traits := callGraph(root, analysisFiles)
 	crates := packages(root, files)
 	internal := internalCrates(root, files, crates)
 	flows := parallelFlows(g, traits, opts.minNodes)
@@ -758,14 +766,14 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		Dead:      dead(units, consts, words, namedOnly),
 		TooPublic: tooPublic(units, consts, words, libraryWords(root, files, crates, namedOnly)),
 		Wrappers:  simplify.PassThrough(g),
-		Traits:    singleImpls(traitDecls, files, internal),
+		Traits:    singleImpls(traitDecls, analysisFiles, internal),
 		Scopes:    byLanguage(units, func(_ string, u []unit.Unit) []pattern.ScopeGroup { return pattern.Scopes(u) }),
 		Kinds:     byLanguage(units, func(_ string, u []unit.Unit) []pattern.StringKind { return pattern.StringKinds(u) }),
 		Params: byLanguage(units, func(_ string, u []unit.Unit) []pattern.ParamGroup {
 			return pattern.ParameterGroups(u, funcTypes)
 		}),
 		Drifts: found,
-		Cycles: dependencyCycles(cycleGraph(g, root, files, units, opts.tests), files, crates, tsModules(root, files), opts.tests),
+		Cycles: dependencyCycles(cycleGraph(g, root, analysisFiles, units, opts.tests), analysisFiles, crates, tsModules(root, analysisFiles), opts.tests),
 	}, summary)
 	return r, conventions, recordHealth(db, root, r.Summary.Health)
 }
