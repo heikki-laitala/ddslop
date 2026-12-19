@@ -937,6 +937,11 @@ func WriteCompact(w io.Writer, r Report) error {
 		for _, o := range c.Occurrences {
 			files = append(files, o.File)
 		}
+		for _, step := range c.Steps {
+			for _, o := range step.Occurrences {
+				files = append(files, o.File)
+			}
+		}
 		slices.Sort(files)
 		fmt.Fprintf(&b, "%s %s score=%d copies=%d files=%q\n",
 			c.ID, c.Kind, c.Score.DuplicatedNodes, c.Score.Occurrences, slices.Compact(files))
