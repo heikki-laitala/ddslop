@@ -25,6 +25,35 @@ type Report struct {
 	Summary    Summary     `json:"summary"`
 }
 
+func (r Report) Top(limit int) Report {
+	if limit <= 0 || len(r.Candidates) <= limit {
+		return r
+	}
+	selected := make([]Candidate, limit)
+	copy(selected, r.Candidates[:limit])
+	r.Candidates = selected
+	return r
+}
+
+// KeepPath filters a report to candidates with at least one occurrence under path.
+func KeepPath(r Report, path string) Report {
+	if path == "" {
+		return r
+	}
+	kept := r.Candidates[:0]
+	for _, c := range r.Candidates {
+		for _, o := range c.Occurrences {
+			if o.File == path || strings.HasPrefix(o.File, path+"/") {
+				kept = append(kept, c)
+				break
+			}
+		}
+	}
+	r.Candidates = kept
+	r.Summary.Candidates = len(kept)
+	return r
+}
+
 // Summary says how much was analysed.
 type Summary struct {
 	Files          int `json:"files"`

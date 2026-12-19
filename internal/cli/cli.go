@@ -330,7 +330,9 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("check", checkUsage, stderr)
 	analysis := analysisFlags(fs)
 	format := fs.String("format", "", `output format, "text", "json" or "sarif" (default: text on a terminal, json otherwise)`)
+	top := fs.Int("top", 0, "report only this many highest-scoring candidates")
 	diff := fs.String("diff", "", "only report candidates touching lines changed since this Git ref (committed, staged, unstaged and untracked)")
+	pathFilter := fs.String("path", "", "only report candidates with an occurrence under this path")
 	baselinePath := fs.String("baseline", "", "do not report duplication already recorded in this baseline file (see ddslop baseline)")
 	baselineRef := fs.String("baseline-ref", "", "do not report duplication the code at this Git ref already has, also where it moved to another file: a gate on what a change adds, with no baseline file")
 	failOver := fs.Float64("fail-over", 0, "exit 1 only when the repository's duplication percentage is above this, instead of on any candidate (candidates are still reported)")
@@ -355,9 +357,12 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, err)
 	}
 
-	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef})
+	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef, path: *pathFilter})
 	if err != nil {
 		return fail(stderr, err)
+	}
+	if *top > 0 {
+		r = r.Top(*top)
 	}
 	if limited {
 		r.Summary.Health.Limit(*failOver)
@@ -393,7 +398,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 // changed since diff, and to those neither the baseline file nor the code
 // at baselineRef already has.
 type filters struct {
-	diff, baseline, baselineRef string
+	diff, baseline, baselineRef, path string
 }
 
 // filteredCheck analyses root and narrows the candidates as check reports
@@ -434,6 +439,9 @@ func filteredCheck(root string, opts options, f filters) (report.Report, error) 
 	}
 	if f.diff != "" {
 		r = report.KeepChanged(r, f.diff, changes.Touches)
+	}
+	if f.path != "" {
+		r = report.KeepPath(r, f.path)
 	}
 	return r, nil
 }
