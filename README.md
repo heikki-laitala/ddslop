@@ -326,7 +326,9 @@ line's string literals.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--format` | text on a terminal, else JSON | `text`, `json` or `sarif` |
+| `--format` | text on a terminal, else JSON | `text`, `json`, `sarif` or `compact` |
+| `--top N` | all | Show the first N ranked candidates after filters, preserving summary totals |
+| `--path PATH` | off | Keep candidates with an occurrence under this root-relative file or directory |
 | `--diff REF` | off | report only candidates touching lines changed since `REF` |
 | `--baseline FILE` | off | skip candidates recorded in `FILE` |
 | `--tests` | off | include all test code (without it, only copied test helpers are reported) |

@@ -97,6 +97,12 @@ with no baseline file to keep. With --fail-over N, it exits 1 only when the repo
 duplication percentage is above N, still reporting every candidate: a
 softer gate for an existing codebase.
 
+Use --path to focus on a file or directory relative to the analysis root.
+The report keeps the matching candidates' copies elsewhere. With --diff,
+a changed occurrence must be within the path. Use --top N to show only
+the first N ranked candidates after filtering, with the full filtered count
+in the summary. Use --format compact for one line per candidate.
+
 Flags:
 `
 
@@ -329,13 +335,18 @@ func configured[T any](given map[string]bool, name string, setting, flagValue *T
 func runCheck(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("check", checkUsage, stderr)
 	analysis := analysisFlags(fs)
-	format := fs.String("format", "", `output format, "text", "json" or "sarif" (default: text on a terminal, json otherwise)`)
+	format := fs.String("format", "", `output format, "text", "json", "sarif" or "compact" (default: text on a terminal, json otherwise)`)
+	top := fs.Int("top", 0, "show at most this many ranked candidates (0 shows all)")
+	path := checkPathFlag(fs)
 	diff := fs.String("diff", "", "only report candidates touching lines changed since this Git ref (committed, staged, unstaged and untracked)")
 	baselinePath := fs.String("baseline", "", "do not report duplication already recorded in this baseline file (see ddslop baseline)")
 	baselineRef := fs.String("baseline-ref", "", "do not report duplication the code at this Git ref already has, also where it moved to another file: a gate on what a change adds, with no baseline file")
 	failOver := fs.Float64("fail-over", 0, "exit 1 only when the repository's duplication percentage is above this, instead of on any candidate (candidates are still reported)")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
+	}
+	if *top < 0 {
+		return fail(stderr, errors.New("--top must be nonnegative"))
 	}
 	limited := false
 	fs.Visit(func(f *flag.Flag) { limited = limited || f.Name == "fail-over" })
@@ -351,11 +362,11 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	if *format, err = outputFormat(*format, stdout, "text", "json", "sarif"); err != nil {
+	if *format, err = outputFormat(*format, stdout, "text", "json", "sarif", "compact"); err != nil {
 		return fail(stderr, err)
 	}
 
-	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef})
+	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef, path: *path})
 	if err != nil {
 		return fail(stderr, err)
 	}
@@ -363,7 +374,12 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		r.Summary.Health.Limit(*failOver)
 	}
 
+	if *top > 0 && *top < len(r.Candidates) {
+		r.Candidates = r.Candidates[:*top]
+	}
 	switch *format {
+	case "compact":
+		err = report.WriteCompact(stdout, r)
 	case "text":
 		err = report.WriteText(stdout, r)
 	case "sarif":
@@ -389,17 +405,26 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	return exitClean
 }
 
+// checkPathFlag is shared by check and explain so both number candidates
+// the same way.
+func checkPathFlag(fs *flag.FlagSet) *string {
+	return fs.String("path", "", "only report candidates with an occurrence in this root-relative file or directory (with --diff, the occurrence must be changed)")
+}
+
 // filters are how check narrows its candidates: to those touching lines
 // changed since diff, and to those neither the baseline file nor the code
 // at baselineRef already has.
 type filters struct {
-	diff, baseline, baselineRef string
+	diff, baseline, baselineRef, path string
 }
 
 // filteredCheck analyses root and narrows the candidates as check reports
 // them (see filters). Candidate IDs refer to this list, so commands that
 // take an ID filter the same way.
 func filteredCheck(root string, opts options, f filters) (report.Report, error) {
+	if f.path != "" && !filepath.IsLocal(f.path) {
+		return report.Report{}, fmt.Errorf("--path %q must be relative to and within the analysis root", f.path)
+	}
 	if f.baseline != "" && f.baselineRef != "" {
 		return report.Report{}, fmt.Errorf("--baseline and --baseline-ref both name what is known: give one")
 	}
@@ -434,6 +459,9 @@ func filteredCheck(root string, opts options, f filters) (report.Report, error) 
 	}
 	if f.diff != "" {
 		r = report.KeepChanged(r, f.diff, changes.Touches)
+	}
+	if f.path != "" {
+		r = report.KeepPath(r, filepath.ToSlash(filepath.Clean(f.path)), f.diff != "")
 	}
 	return r, nil
 }

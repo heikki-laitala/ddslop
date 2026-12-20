@@ -30,10 +30,14 @@ forward their arguments, and traits with a single implementation.
 ## How to run it
 
 ```sh
-ddslop check --format json .
+ddslop check --format json --top 20 .
 ```
 
-reports all duplication in the repository. Exit codes: 0 nothing found, 1
+shows the 20 highest-ranked candidates. Omit `--top` for the complete
+list. The summary counts all candidates after filters. Use `--path src/app`
+to focus on a file or directory relative to the analysis root while keeping
+copies elsewhere in the report. Use `--format compact` for a one-line
+listing per candidate. Exit codes: 0 nothing found, 1
 candidates found, 2 error. The first run
 builds `.ddslop/index.db`; later runs only parse changed files. Generated
 files are skipped, and so is test code apart from helpers (fixtures,
@@ -133,7 +137,8 @@ consider extending it. `--min-similarity` (default 0.7) and `--limit`
 
 `ddslop explain --format json <id> .` returns one candidate with the code
 of its occurrences, so you can read the copies without opening each file.
-Pass the same flags as the check that listed it.
+Pass the same analysis and filter flags as the check that listed it.
+`--top` leaves candidate IDs unchanged.
 
 ## Reading the output
 

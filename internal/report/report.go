@@ -9,7 +9,9 @@ import (
 	"hash/fnv"
 	"io"
 	"math"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/heikki-laitala/ddslop/internal/clone"
@@ -25,7 +27,10 @@ type Report struct {
 	Summary    Summary     `json:"summary"`
 }
 
-// Summary says how much was analysed.
+// Summary says how much was analysed. Files excludes GeneratedFiles.
+// ParsedFiles and UnchangedFiles partition all indexed files, including
+// generated files. Candidates counts all findings after filters and before
+// any output limit.
 type Summary struct {
 	Files          int `json:"files"`
 	GeneratedFiles int `json:"generated_files"`
@@ -486,6 +491,21 @@ func KeepChanged(r Report, base string, touches func(file string, start, end int
 	return r
 }
 
+// KeepPath keeps candidates with an occurrence in path, including flow
+// steps. Paths use forward slashes and match on component boundaries.
+func KeepPath(r Report, path string, changedOnly bool) Report {
+	matches := func(o Occurrence) bool {
+		file := filepath.ToSlash(o.File)
+		return (!changedOnly || o.Changed) &&
+			(path == "." || file == path || strings.HasPrefix(file, path+"/"))
+	}
+	return Keep(r, func(c *Candidate) bool {
+		return slices.ContainsFunc(c.Occurrences, matches) || slices.ContainsFunc(c.Steps, func(s Step) bool {
+			return slices.ContainsFunc(s.Occurrences, matches)
+		})
+	})
+}
+
 // mostlyParameters reports whether a candidate's shared code would be
 // mostly parameters (see clone.MostlyParameters).
 func mostlyParameters(c Candidate) bool {
@@ -870,6 +890,26 @@ func WriteJSON(w io.Writer, r Report) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(r)
+}
+
+// WriteCompact lists each candidate on one line with its distinct files.
+func WriteCompact(w io.Writer, r Report) error {
+	var b strings.Builder
+	for _, c := range r.Candidates {
+		files := make([]string, 0, len(c.Occurrences))
+		for _, o := range c.Occurrences {
+			files = append(files, o.File)
+		}
+		slices.Sort(files)
+		files = slices.Compact(files)
+		for i, file := range files {
+			files[i] = strconv.Quote(file)
+		}
+		fmt.Fprintf(&b, "%s %s score=%d copies=%d files=%s\n",
+			c.ID, c.Kind, c.Score.DuplicatedNodes, len(c.Occurrences), strings.Join(files, ", "))
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
 }
 
 // Headline is a candidate's one-line summary: its ID and kind, its extent

@@ -2364,6 +2364,13 @@ syntax where its types are stated.
 ## Modes
 
 - **Full scan:** analyse the whole repository.
+- **Focused output.** `--path` matches a root-relative file or directory
+  by path components. Candidates retain every occurrence, including copies
+  outside the selected path. With `--diff`, at least one changed occurrence
+  must be inside the path. `--top` caps output after filters, retaining the
+  existing order by duplicated nodes, candidate IDs and summary totals.
+  `--format compact` writes one line per candidate with its ID, kind,
+  duplicated-node score, occurrence count and distinct occurrence files.
 - **Diff mode (`--diff <ref>`):** report only candidates touching lines
   changed since `<ref>`, compared against the whole repository. This is the
   main agent workflow: the agent writes code, ddslop reports what it just
@@ -2464,7 +2471,10 @@ Every JSON candidate is self-contained:
   `extract-common` otherwise; always `extract-common` for near misses, whose
   unmatched code has to become optional.
 - The report also has a `summary` with `files`, `generated_files`, `units`,
-  `test_units`, `candidates`, the ddslop `version` and `health`: the
+  `test_units`, `candidates`, the ddslop `version` and `health`. The
+  `files` count excludes `generated_files`, while the index counters
+  `parsed_files` and `unchanged_files` together include both groups.
+  Health covers the
   analysed lines (of the functions, structs and constants compared), the
   duplicated lines (every copy but one per duplication candidate, each
   line once, without lines only a near-miss member has) and their
@@ -2533,7 +2543,7 @@ lines holding a difference that becomes a parameter marked `*` and
 near-miss lines only some copies have marked `+` (the first three
 occurrences, or all with `--all`). ID is a candidate's id or its
 fingerprint; ids number the candidates of one check, so explain takes the
-same `--diff`, `--baseline` and size flags and filters the same way
+same `--diff`, `--path`, `--baseline` and size flags and filters the same way
 (shared with check in one function).
 
 The project commands follow pruner's CLI. `init` installs, per agent, a
@@ -2568,7 +2578,9 @@ Main flags of `check`:
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--diff <ref>` | off | only report candidates involving code changed since `<ref>` |
-| `--format` | `text` / `json` | `text`, `json`, `sarif` (`md` planned) |
+| `--path <path>` | off | keep candidates with an occurrence in the root-relative file or directory |
+| `--top N` | all | show the first N ranked candidates after filtering |
+| `--format` | `text` / `json` | `text`, `json`, `sarif`, `compact` |
 | `--min-similarity` | `0.8` | drop near misses below this similarity |
 | `--min-block-nodes` | `100` | drop copied blocks smaller than this (never below `--min-nodes`) |
 | `--min-near-nodes` | `150` | drop near misses of functions smaller than this (never below `--min-nodes`) |

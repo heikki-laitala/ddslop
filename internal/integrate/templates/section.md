@@ -2,6 +2,7 @@
 
 Before starting a feature, run `ddslop map --format json .` to see the
 codebase's layers and the helpers it already shares, and follow them.
+For a first look, run `ddslop check --format json --top 20 .`.
 Before finishing a code change, run `ddslop check --format json --diff HEAD .`
 (or `--diff` against the base branch) and refactor the duplication it
 reports: occurrences marked `"changed": true` are copies your change added
