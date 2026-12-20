@@ -330,8 +330,13 @@ line's string literals.
 | `--diff REF` | off | report only candidates touching lines changed since `REF` |
 | `--baseline FILE` | off | skip candidates recorded in `FILE` |
 | `--tests` | off | include all test code (without it, only copied test helpers are reported) |
+| `--examples` | off | include findings in Rust packages’ `examples/` programs |
 | `--min-nodes` | 50 | smallest function, in syntax nodes |
 | `--min-similarity` | 0.8 | threshold for near misses |
+
+Rust examples still count as evidence of production code use when their
+findings are disabled. Pass `--examples` to `explain` or `baseline` when
+working with findings from a check that used it.
 
 Repository settings go in `.ddslop.yaml`; command-line flags win:
 

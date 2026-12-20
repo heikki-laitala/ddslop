@@ -80,7 +80,8 @@ pipeline, structs with the same fields, constants declared twice or
 written inline, unused public functions of unpublished crates, wrappers
 that only forward their parameters, and traits with a single
 implementation. Generated files are skipped, and so is test code unless
---tests is given. Extracted functions are kept in an index at
+--tests is given. Rust example programs are checked only with --examples.
+Extracted functions are kept in an index at
 <path>/.ddslop/index.db so unchanged files are not parsed again. Files
 are parsed on half the CPU cores; set DDSLOP_INDEX_THREADS to change
 that.
@@ -295,6 +296,7 @@ func analysisFlags(fs *flag.FlagSet) func(root string) (options, error) {
 	minBlockNodes := fs.Int("min-block-nodes", 100, "ignore copied blocks inside functions with fewer syntax nodes than this (never below --min-nodes)")
 	minNearNodes := fs.Int("min-near-nodes", 150, "ignore near-miss copies of functions with fewer syntax nodes than this (never below --min-nodes)")
 	tests := fs.Bool("tests", false, "include test functions, test modules and test files")
+	examples := fs.Bool("examples", false, "include Rust example programs in findings")
 	minSim := fs.Float64("min-similarity", 0.8, "report near-miss copies at least this similar, above 0 and at most 1")
 	return func(root string) (options, error) {
 		cfg, err := config.Load(root)
@@ -314,7 +316,7 @@ func analysisFlags(fs *flag.FlagSet) func(root string) (options, error) {
 		configured(given, "min-block-nodes", cfg.MinBlockNodes, minBlockNodes)
 		configured(given, "min-near-nodes", cfg.MinNearNodes, minNearNodes)
 		configured(given, "tests", cfg.Tests, tests)
-		return options{minNodes: *minNodes, minBlockNodes: *minBlockNodes, minNearNodes: *minNearNodes, minSim: *minSim, tests: *tests}, nil
+		return options{minNodes: *minNodes, minBlockNodes: *minBlockNodes, minNearNodes: *minNearNodes, minSim: *minSim, tests: *tests, examples: *examples}, nil
 	}
 }
 
@@ -573,7 +575,7 @@ const baselineFile = ".ddslop-baseline.json"
 type options struct {
 	minNodes, minBlockNodes, minNearNodes int
 	minSim                                float64
-	tests                                 bool
+	tests, examples                       bool
 }
 
 // includedFiles lists the files under root with one of the extensions
@@ -655,6 +657,10 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	}
 	defer func() { _ = db.Close() }()
 	threads := threadCount()
+	crates := packages(root, files)
+	skipExample := func(file string) bool {
+		return !opts.examples && rustExample(file, crates.Libraries)
+	}
 
 	summary := report.Summary{ParsedFiles: stats.Parsed, UnchangedFiles: stats.Unchanged}
 	var units []unit.Unit
@@ -670,6 +676,15 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 			continue
 		}
 		summary.Files++
+		d := traitDecls[languageOf(f.Path)]
+		d.Traits = append(d.Traits, f.Decls.Traits...)
+		d.Impls = append(d.Impls, f.Decls.Impls...)
+		d.TypeNames = append(d.TypeNames, f.Decls.TypeNames...)
+		traitDecls[languageOf(f.Path)] = d
+		funcTypes = append(funcTypes, f.Decls.FuncTypes...)
+		if skipExample(f.Path) {
+			continue
+		}
 		for _, u := range f.Units {
 			switch {
 			case u.Test && !opts.tests && isHelper(u):
@@ -685,12 +700,6 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		structs = appendAnalysed(structs, f.Decls.Structs, opts.tests, &summary, func(s unit.Struct) (bool, bool) { return s.Test, s.Ignored })
 		consts = appendAnalysed(consts, f.Decls.Consts, opts.tests, &summary, func(c unit.Const) (bool, bool) { return c.Test, c.Ignored })
 		enums = appendAnalysed(enums, f.Decls.Enums, opts.tests, &summary, func(e unit.Enum) (bool, bool) { return e.Test, e.Ignored })
-		d := traitDecls[languageOf(f.Path)]
-		d.Traits = append(d.Traits, f.Decls.Traits...)
-		d.Impls = append(d.Impls, f.Decls.Impls...)
-		d.TypeNames = append(d.TypeNames, f.Decls.TypeNames...)
-		traitDecls[languageOf(f.Path)] = d
-		funcTypes = append(funcTypes, f.Decls.FuncTypes...)
 	}
 	summary.Units = len(units) + len(helpers)
 	summary.Version = versionString()
@@ -736,9 +745,19 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		FrequentDuplicated: frequentBlockDuplicated,
 	}, reported)
 	g, traits := callGraph(root, files)
-	crates := packages(root, files)
 	internal := internalCrates(root, files, crates)
-	flows := parallelFlows(g, traits, opts.minNodes)
+	flows := slices.DeleteFunc(parallelFlows(g, traits, opts.minNodes), func(f report.Flow) bool {
+		skipped := func(u unit.Unit) bool { return skipExample(u.File) }
+		return slices.ContainsFunc(f.Entries, skipped) || slices.ContainsFunc(f.Steps, func(s report.FlowStep) bool {
+			return slices.ContainsFunc(s.Units, skipped)
+		})
+	})
+	wrappers := slices.DeleteFunc(simplify.PassThrough(g), func(w simplify.Wrapper) bool {
+		return skipExample(w.Unit.File) || skipExample(w.Target.File)
+	})
+	single := slices.DeleteFunc(singleImpls(traitDecls, files, internal), func(t simplify.SingleImplTrait) bool {
+		return skipExample(t.Trait.File) || skipExample(t.Impl.File)
+	})
 	found, conventions := drifts(units, crates, judged)
 	importedWhole := wholeImported(root, files)
 	// The public items of these files are used by name only, if at all.
@@ -757,8 +776,8 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		}),
 		Dead:      dead(units, consts, words, namedOnly),
 		TooPublic: tooPublic(units, consts, words, libraryWords(root, files, crates, namedOnly)),
-		Wrappers:  simplify.PassThrough(g),
-		Traits:    singleImpls(traitDecls, files, internal),
+		Wrappers:  wrappers,
+		Traits:    single,
 		Scopes:    byLanguage(units, func(_ string, u []unit.Unit) []pattern.ScopeGroup { return pattern.Scopes(u) }),
 		Kinds:     byLanguage(units, func(_ string, u []unit.Unit) []pattern.StringKind { return pattern.StringKinds(u) }),
 		Params: byLanguage(units, func(_ string, u []unit.Unit) []pattern.ParamGroup {
@@ -768,6 +787,23 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		Cycles: dependencyCycles(cycleGraph(g, root, files, units, opts.tests), files, crates, tsModules(root, files), opts.tests),
 	}, summary)
 	return r, conventions, recordHealth(db, root, r.Summary.Health)
+}
+
+// rustExample identifies conventional Cargo examples relative to their package.
+func rustExample(file string, libraries flow.Libraries) bool {
+	if languageOf(file) != "rust" {
+		return false
+	}
+	rel := filepath.ToSlash(file)
+	if pkg := libraries.PackageOf(rel); pkg != "" && pkg != "." {
+		rel = strings.TrimPrefix(rel, pkg+"/")
+	}
+	if !strings.HasPrefix(rel, "examples/") {
+		return false
+	}
+	// Cargo can place production library code in this directory.
+	_, _, _, library := libraries.Locate(file)
+	return !library
 }
 
 // languages are the languages check analyses, each on its own.
