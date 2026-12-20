@@ -148,6 +148,11 @@ all existing code, but only candidates touching changed lines are
 reported, and the changed copies are marked `"changed": true`. This is
 the check that stops an agent adding the next copy.
 
+For an initial scan, use `ddslop check --format json --top 20 .`.
+Add `--path <file-or-directory>` to focus on one area while still seeing
+copies elsewhere. Use `--format compact` for one line per candidate.
+`--top` caps the output while preserving the summary count and exit status.
+
 ## What it finds
 
 | Kind | What it is | Fix |
@@ -326,7 +331,9 @@ line's string literals.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--format` | text on a terminal, else JSON | `text`, `json` or `sarif` |
+| `--format` | text on a terminal, else JSON | `text`, `json`, `compact` or `sarif` |
+| `--top N` | unlimited | show at most N candidates in descending score order (0 means unlimited) |
+| `--path PATH` | off | require a candidate occurrence in this scan-root-relative file or directory |
 | `--diff REF` | off | report only candidates touching lines changed since `REF` |
 | `--baseline FILE` | off | skip candidates recorded in `FILE` |
 | `--tests` | off | include all test code (without it, only copied test helpers are reported) |

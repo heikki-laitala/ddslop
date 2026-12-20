@@ -2406,14 +2406,30 @@ sequenceDiagram
 
 ## Output
 
-Four formats, chosen with `--format`:
+Output formats are chosen with `--format`:
 
 | Format | For | Notes |
 | --- | --- | --- |
 | `text` | humans in a terminal | default when stdout is a terminal; `file:line` per occurrence, like a linter |
 | `json` | coding agents, scripts | default when stdout is not a terminal; full candidate detail |
-| `md` | pasting into prompts and PR comments | compact, one section per candidate |
+| `compact` | a first look at findings | one line per candidate with ID, kind, duplicated-node score, copy count and files |
 | `sarif` | GitHub code scanning and other CI viewers | SARIF 2.1.0; candidates show as annotations on the PR diff |
+
+`--path` combines with diff and baseline filtering. It matches an
+occurrence in a file or below a directory relative to the scan root,
+including matched pipeline steps. The candidate retains every occurrence
+and its ID. Use the same analysis, diff and baseline flags with `explain`.
+
+`--top` limits the displayed list after filtering. It uses the existing
+descending `score.duplicated_nodes` order. The summary's candidate count
+and the exit status still account for every candidate matching the filters.
+Health continues to describe the whole repository.
+
+In the summary, `files` counts non-generated indexed files.
+`generated_files` counts generated indexed files separately.
+`parsed_files` and `unchanged_files` count fresh parses and reused index
+entries, respectively, including generated files. Their sum equals
+`files` plus `generated_files`.
 
 Every JSON candidate is self-contained:
 
@@ -2567,8 +2583,10 @@ Main flags of `check`:
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
+| `--top N` | unlimited | show at most N candidates in descending score order (0 means unlimited) |
+| `--path PATH` | off | require a candidate occurrence in this scan-root-relative file or directory |
 | `--diff <ref>` | off | only report candidates involving code changed since `<ref>` |
-| `--format` | `text` / `json` | `text`, `json`, `sarif` (`md` planned) |
+| `--format` | `text` / `json` | `text`, `json`, `compact`, `sarif` |
 | `--min-similarity` | `0.8` | drop near misses below this similarity |
 | `--min-block-nodes` | `100` | drop copied blocks smaller than this (never below `--min-nodes`) |
 | `--min-near-nodes` | `150` | drop near misses of functions smaller than this (never below `--min-nodes`) |

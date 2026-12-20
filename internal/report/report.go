@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"maps"
 	"math"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -25,7 +27,9 @@ type Report struct {
 	Summary    Summary     `json:"summary"`
 }
 
-// Summary says how much was analysed.
+// Summary says how much was analysed. Files counts non-generated files.
+// ParsedFiles and UnchangedFiles partition the indexed files, including
+// GeneratedFiles: ParsedFiles + UnchangedFiles = Files + GeneratedFiles.
 type Summary struct {
 	Files          int `json:"files"`
 	GeneratedFiles int `json:"generated_files"`
@@ -463,6 +467,41 @@ func Keep(r Report, keep func(c *Candidate) bool) Report {
 	return r
 }
 
+// KeepPath selects candidates with a site under path, retaining their IDs
+// so explain can resolve them using the same diff and baseline flags.
+func KeepPath(r Report, path string) Report {
+	path = filepath.Clean(path)
+	if path == "." {
+		return r
+	}
+	prefix := path + string(filepath.Separator)
+	r.Candidates = slices.DeleteFunc(r.Candidates, func(c Candidate) bool {
+		for file := range candidateFiles(c) {
+			file = filepath.FromSlash(file)
+			if file == path || strings.HasPrefix(file, prefix) {
+				return false
+			}
+		}
+		return true
+	})
+	r.Summary.Candidates = len(r.Candidates)
+	return r
+}
+
+func candidateFiles(c Candidate) map[string]struct{} {
+	files := make(map[string]struct{})
+	add := func(occurrences []Occurrence) {
+		for _, o := range occurrences {
+			files[o.File] = struct{}{}
+		}
+	}
+	add(c.Occurrences)
+	for _, step := range c.Steps {
+		add(step.Occurrences)
+	}
+	return files
+}
+
 // KeepChanged marks the occurrences that overlap a change and keeps only
 // the candidates with at least one, renumbering them in order.
 func KeepChanged(r Report, base string, touches func(file string, start, end int) bool) Report {
@@ -870,6 +909,24 @@ func WriteJSON(w io.Writer, r Report) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(r)
+}
+
+// WriteCompact writes one line per displayed candidate.
+func WriteCompact(w io.Writer, r Report) error {
+	var b strings.Builder
+	for _, c := range r.Candidates {
+		files := slices.Sorted(maps.Keys(candidateFiles(c)))
+		for i, file := range files {
+			// Preserve one line per candidate even when a filename contains a newline.
+			if strings.ContainsAny(file, "\r\n") {
+				files[i] = fmt.Sprintf("%q", file)
+			}
+		}
+		fmt.Fprintf(&b, "%s %s score=%d copies=%d files=%s\n", c.ID, c.Kind,
+			c.Score.DuplicatedNodes, c.Score.Occurrences, strings.Join(files, ", "))
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
 }
 
 // Headline is a candidate's one-line summary: its ID and kind, its extent

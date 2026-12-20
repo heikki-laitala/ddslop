@@ -19,6 +19,7 @@ marked "*" and near-miss lines only some copies have marked "+". ID is a
 candidate's id from check (c3) or its fingerprint, which stays the same
 across runs. Give the same flags as the check that listed it (--diff,
 --baseline, the size flags), since ids number that check's candidates.
+Display flags (--path, --top and --format) do not change those IDs.
 
 Flags:
 `
