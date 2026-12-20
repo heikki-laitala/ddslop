@@ -26,6 +26,10 @@ func TestCheckOutputSelection(t *testing.T) {
 	if len(full.Candidates) != 2 || full.Candidates[0].Score.DuplicatedNodes <= full.Candidates[1].Score.DuplicatedNodes {
 		t.Fatalf("want two differently scored candidates in descending order: %+v", full.Candidates)
 	}
+	unlimited := decodeJSON[report.Report](t, check("--top", "0"))
+	if unlimited.Summary.Candidates != full.Summary.Candidates || !reflect.DeepEqual(unlimited.Candidates, full.Candidates) {
+		t.Fatalf("--top 0 changed the unbounded result: %+v", unlimited)
+	}
 	top := decodeJSON[report.Report](t, check("--top", "1"))
 	if top.Summary.Candidates != 2 || !reflect.DeepEqual(top.Candidates, full.Candidates[:1]) {
 		t.Fatalf("unexpected top report: %+v", top)
