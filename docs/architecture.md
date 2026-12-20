@@ -2583,7 +2583,7 @@ Main flags of `check`:
 | `--diff <ref>` | off | only report candidates involving code changed since `<ref>` |
 | `--path <file-or-directory>` | off | keep candidates with an occurrence at or below this root-relative path |
 | `--top <N>` | 0 (all) | show at most N candidates in descending duplicated-node order |
-| `--format` | `text` / `json` | `text`, `json`, `sarif` (`md` planned) |
+| `--format` | `text` / `json` | `text`, `json`, `compact`, `sarif` (`md` planned) |
 | `--min-similarity` | `0.8` | drop near misses below this similarity |
 | `--min-block-nodes` | `100` | drop copied blocks smaller than this (never below `--min-nodes`) |
 | `--min-near-nodes` | `150` | drop near misses of functions smaller than this (never below `--min-nodes`) |

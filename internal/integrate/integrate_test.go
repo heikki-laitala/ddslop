@@ -71,6 +71,9 @@ func TestInstallClaude(t *testing.T) {
 	if strings.Contains(skill, "{{") {
 		t.Error("skill still contains template directives")
 	}
+	if !strings.Contains(skill, "ddslop check --format json --top 10 .") {
+		t.Error("Claude skill lacks a bounded first scan")
+	}
 	claudeMD := read(t, root, "CLAUDE.md")
 	if !strings.HasPrefix(claudeMD, "# Project\n\nExisting rules.\n") || !strings.Contains(claudeMD, "\n## ddslop\n") {
 		t.Errorf("CLAUDE.md lost its content or lacks the section:\n%s", claudeMD)
@@ -93,10 +96,17 @@ func TestInstallCodexAndCopilot(t *testing.T) {
 		if !strings.HasPrefix(skill, "---\nname: ddslop\n") || strings.Contains(skill, "allowed-tools") {
 			t.Errorf("%s: want plain front matter without Claude's allowed-tools", skillPath)
 		}
+		if !strings.Contains(skill, "ddslop check --format json --top 10 .") {
+			t.Errorf("%s lacks a bounded first scan", skillPath)
+		}
 	}
 	for _, instructions := range []string{"AGENTS.md", ".github/copilot-instructions.md"} {
-		if !strings.HasPrefix(read(t, root, instructions), "## ddslop\n") {
+		content := read(t, root, instructions)
+		if !strings.HasPrefix(content, "## ddslop\n") {
 			t.Errorf("%s does not start with the ddslop section", instructions)
+		}
+		if !strings.Contains(content, "ddslop check --format json --top 10 .") {
+			t.Errorf("%s lacks a bounded first scan", instructions)
 		}
 	}
 	if exists(filepath.Join(root, "CLAUDE.md")) || exists(filepath.Join(root, ".claude")) {
