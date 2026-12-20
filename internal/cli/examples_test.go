@@ -199,6 +199,7 @@ func TestCheckExampleFlow(t *testing.T) {
 
 func TestCheckConditionalExampleModule(t *testing.T) {
 	for name, decl := range map[string]string{
+		"block":  `pub fn run() -> u32 { #[path = "../examples/shared.rs"] mod shared; shared::prepare() }`,
 		"inline": `pub mod bridge { #[path = "../../examples/shared.rs"] pub mod shared; }`,
 		"direct": `#[path = "../examples/shared.rs"] pub mod shared;`,
 	} {

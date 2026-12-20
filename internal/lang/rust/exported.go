@@ -63,15 +63,20 @@ func reachOf(root *sitter.Node, file syntax.Source) unit.Reach {
 // code. Only test gates should depend on the caller's test setting.
 func collectModules(reach *unit.Reach, root *sitter.Node, src []byte, dir string, test bool) {
 	eachItem(root, src, func(item *sitter.Node, attrs []string) bool {
+		testOnly := test || slices.ContainsFunc(attrs, isCfgTest) || item.Kind() == "function_item" && slices.ContainsFunc(attrs, isTestAttr)
 		if item.Kind() != "mod_item" {
-			return false
+			// A block can declare a module without changing its directory.
+			if testOnly != test {
+				collectModules(reach, item, src, dir, testOnly)
+				return false
+			}
+			return true
 		}
 		name := item.ChildByFieldName("name")
 		if name == nil {
 			return false
 		}
 		entry := moduleEntry(name.Utf8Text(src), attrs)
-		testOnly := test || slices.ContainsFunc(attrs, isCfgTest)
 		if body := item.ChildByFieldName("body"); body != nil {
 			collectModules(reach, body, src, path.Join(dir, entry), testOnly)
 		} else {
