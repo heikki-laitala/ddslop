@@ -2591,8 +2591,10 @@ shared analysis that refer to examples are excluded before calculating
 health metrics. Manifest-declared binaries and build scripts under
 `examples/` remain eligible, as do modules reached by production code,
 including through a build script or an inline Rust module's `#[path]`
-declaration. Test and benchmark files cannot bring an example module
-back into scope unless `--tests` is set. Filtering example entry points
+declaration. Module discovery follows platform-dependent declarations
+even when their references are optional. Test-only declarations and
+test and benchmark files cannot bring an example module back into scope
+unless `--tests` is set. Filtering example entry points
 before grouping parallel flows preserves flows between production entries.
 `--examples` opts in independently of `--tests`.
 

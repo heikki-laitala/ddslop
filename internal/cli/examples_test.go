@@ -196,3 +196,27 @@ func TestCheckExampleFlow(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckConditionalExampleModule(t *testing.T) {
+	for name, decl := range map[string]string{
+		"inline": `pub mod bridge { #[path = "../../examples/shared.rs"] pub mod shared; }`,
+		"direct": `#[path = "../examples/shared.rs"] pub mod shared;`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, condition := range []string{"unix", "test"} {
+				root := repo(t, map[string]string{
+					"Cargo.toml":         "[package]\nname = \"demo\"\n",
+					"src/lib.rs":         exampleBody + "\n#[cfg(" + condition + ")] " + decl,
+					"src/bridge/.keep":   "",
+					"examples/shared.rs": exampleBody,
+				})
+				if condition == "unix" {
+					requireRustProductionClone(t, root, "examples/shared.rs")
+				} else {
+					runCode(t, 0, "check", "--min-nodes", "1", root)
+					runCode(t, 1, "check", "--tests", "--min-nodes", "1", root)
+				}
+			}
+		})
+	}
+}
