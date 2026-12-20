@@ -422,7 +422,7 @@ func located(u unit.Unit) string {
 // libraries whose manifests move their root file out of src/lib.rs.
 func packages(root string, files []index.File) *codemap.Packages {
 	var placed []string // the root files of targets manifests place
-	out := &codemap.Packages{Names: map[string]string{}, Libraries: flow.Libraries{
+	out := &codemap.Packages{Names: map[string]string{}, Binaries: map[string]bool{}, Libraries: flow.Libraries{
 		Roots: map[string]string{}, Packages: map[string]bool{}, Targets: map[string]string{},
 	}}
 	seen := map[string]bool{}
@@ -438,6 +438,9 @@ func packages(root string, files []index.File) *codemap.Packages {
 				out.Libraries.Packages[filepath.ToSlash(dir)] = true
 				for _, target := range rust.TargetPaths(manifest) {
 					placed = append(placed, path.Join(filepath.ToSlash(dir), target))
+				}
+				for _, bin := range rust.BinPaths(manifest) {
+					out.Binaries[path.Join(filepath.ToSlash(dir), bin)] = true
 				}
 				if lib := rust.LibPath(manifest); lib != "" && path.Clean(lib) != "src/lib.rs" {
 					out.Libraries.Roots[path.Join(filepath.ToSlash(dir), lib)] = filepath.ToSlash(dir)

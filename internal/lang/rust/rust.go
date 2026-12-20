@@ -2130,6 +2130,11 @@ func TargetPaths(cargoToml []byte) []string {
 	return manifestValues(cargoToml, "path", "bin", "example", "test", "bench")
 }
 
+// BinPaths returns the explicitly placed binary roots, relative to the package.
+func BinPaths(cargoToml []byte) []string {
+	return manifestValues(cargoToml, "path", "bin")
+}
+
 // LibPath returns the [lib] path a Cargo.toml sets for its library's root
 // file, relative to the package, or "" when it keeps Cargo's default.
 func LibPath(cargoToml []byte) string {

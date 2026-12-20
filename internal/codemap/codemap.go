@@ -100,6 +100,8 @@ type Packages struct {
 	// Names maps the directories holding a package's Cargo.toml to the
 	// name code uses for its crate.
 	Names map[string]string
+	// Binaries contains the root paths of explicitly placed Cargo binaries.
+	Binaries map[string]bool
 	// Libraries are the libraries whose manifests move their root file
 	// out of src/lib.rs.
 	Libraries flow.Libraries

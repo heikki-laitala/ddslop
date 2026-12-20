@@ -660,7 +660,7 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	crates := packages(root, files)
 	var productionModules map[string]bool
 	if !opts.examples {
-		productionModules = libraryExampleModules(files, crates)
+		productionModules = productionExampleModules(files, crates)
 	}
 	skipExample := func(file string) bool {
 		return !opts.examples && rustExample(file, crates.Libraries) && !productionModules[file]
@@ -793,8 +793,8 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	return r, conventions, recordHealth(db, root, r.Summary.Health)
 }
 
-// libraryExampleModules finds files under examples/ that a library declares as modules.
-func libraryExampleModules(files []index.File, crates *codemap.Packages) map[string]bool {
+// productionExampleModules finds files under examples/ reachable from production targets.
+func productionExampleModules(files []index.File, crates *codemap.Packages) map[string]bool {
 	byPath := map[string]index.File{}
 	var roots []string
 	hasExamples := false
@@ -804,7 +804,7 @@ func libraryExampleModules(files []index.File, crates *codemap.Packages) map[str
 		}
 		byPath[f.Path] = f
 		hasExamples = hasExamples || rustExample(f.Path, crates.Libraries)
-		if _, rel := codemap.CratePath(f.Path, crates); rel == "lib.rs" {
+		if rustProductionRoot(f.Path, crates) {
 			roots = append(roots, f.Path)
 		}
 	}
@@ -823,21 +823,38 @@ func libraryExampleModules(files []index.File, crates *codemap.Packages) map[str
 	return production
 }
 
+// rustProductionRoot recognizes library and binary entry points.
+func rustProductionRoot(file string, crates *codemap.Packages) bool {
+	file = filepath.ToSlash(file)
+	if crates.Libraries.Roots[file] != "" || crates.Binaries[file] {
+		return true
+	}
+	rel := cargoRelativePath(file, crates.Libraries)
+	switch rel {
+	case "src/lib.rs":
+		return crates.Libraries.MovedPackage(file) == ""
+	case "src/main.rs":
+		return true
+	}
+	bin, ok := strings.CutPrefix(rel, "src/bin/")
+	if !ok {
+		return false
+	}
+	_, name, nested := strings.Cut(bin, "/")
+	return !nested || name == "main.rs"
+}
+
 // rustExample identifies conventional Cargo examples relative to their package.
 func rustExample(file string, libraries flow.Libraries) bool {
-	if languageOf(file) != "rust" {
-		return false
-	}
+	return languageOf(file) == "rust" && strings.HasPrefix(cargoRelativePath(file, libraries), "examples/")
+}
+
+func cargoRelativePath(file string, libraries flow.Libraries) string {
 	rel := filepath.ToSlash(file)
 	if pkg := libraries.PackageOf(rel); pkg != "" && pkg != "." {
-		rel = strings.TrimPrefix(rel, pkg+"/")
+		return strings.TrimPrefix(rel, pkg+"/")
 	}
-	if !strings.HasPrefix(rel, "examples/") {
-		return false
-	}
-	// Cargo can place production library code in this directory.
-	_, _, _, library := libraries.Locate(file)
-	return !library
+	return rel
 }
 
 // languages are the languages check analyses, each on its own.
@@ -1371,7 +1388,7 @@ func libraryWords(root string, files []index.File, crates *codemap.Packages, int
 	return func(file string) *simplify.Library { return owner[file] }
 }
 
-// walkLibraryModules follows the library's module declarations, including #[path].
+// walkLibraryModules follows a crate root's module declarations, including #[path].
 func walkLibraryModules(root string, byPath map[string]index.File, visit func(index.File, []string, bool) bool) {
 	type module struct {
 		path      string
