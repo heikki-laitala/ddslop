@@ -77,6 +77,20 @@ func TestCheckKeepsBuildScriptModulesUnderExamples(t *testing.T) {
 		"examples/demo.rs":        exampleBody,
 		"src/lib.rs":              exampleBody,
 	})
+	requireRustProductionClone(t, root, "examples/support/mod.rs")
+}
+
+func TestCheckKeepsCargoBinaryUnderExamples(t *testing.T) {
+	root := repo(t, map[string]string{
+		"Cargo.toml":       "[package]\nname = \"demo\"\n\n[[bin]]\nname = \"tool\"\npath = \"examples/tool.rs\"\n",
+		"examples/tool.rs": exampleBody + "\nfn main() { prepare(); }\n",
+		"src/lib.rs":       exampleBody,
+	})
+	requireRustProductionClone(t, root, "examples/tool.rs")
+}
+
+func requireRustProductionClone(t *testing.T, root, file string) {
+	t.Helper()
 	code, stdout, stderr := run("check", "--format", "json", "--min-nodes", "1", root)
 	if code != 1 {
 		t.Fatalf("exit = %d, want a production clone\n%s%s", code, stdout, stderr)
@@ -84,9 +98,30 @@ func TestCheckKeepsBuildScriptModulesUnderExamples(t *testing.T) {
 	var r report.Report
 	decodeInto(t, stdout, &r)
 	for _, c := range r.Candidates {
-		if len(c.Occurrences) == 2 && c.Occurrences[0].File == "examples/support/mod.rs" && c.Occurrences[1].File == "src/lib.rs" {
+		if len(c.Occurrences) == 2 && c.Occurrences[0].File == file && c.Occurrences[1].File == "src/lib.rs" {
 			return
 		}
 	}
-	t.Errorf("expected a clone of the build script module and the library only\n%s", stdout)
+	t.Errorf("expected a clone of %s and the library only\n%s", file, stdout)
+}
+
+func TestCheckRustExampleFindingsExcludedFromHealth(t *testing.T) {
+	root := repo(t, map[string]string{
+		"Cargo.toml":       "[package]\nname = \"demo\"\n",
+		"examples/demo.rs": directoryStore + "\nfn main() {}\n",
+	})
+	for _, tc := range []struct {
+		flag string
+		want int
+	}{{"--examples=false", 0}, {"--examples", 1}} {
+		code, stdout, stderr := run("check", "--format", "json", tc.flag, root)
+		if code == 2 {
+			t.Fatal(stderr)
+		}
+		var r report.Report
+		decodeInto(t, stdout, &r)
+		if got := r.Summary.Health.SingleImplTraits; got != tc.want {
+			t.Errorf("%s: health counts %d single-implementation traits, want %d", tc.flag, got, tc.want)
+		}
+	}
 }

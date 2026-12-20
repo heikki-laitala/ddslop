@@ -660,7 +660,7 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	crates := packages(root, files)
 	var examples map[string]bool
 	if !opts.examples {
-		examples = rustExamples(files, crates.Libraries)
+		examples = rustExamples(files, crates)
 	}
 
 	summary := report.Summary{ParsedFiles: stats.Parsed, UnchangedFiles: stats.Unchanged}
@@ -772,12 +772,10 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		Params: byLanguage(units, func(_ string, u []unit.Unit) []pattern.ParamGroup {
 			return pattern.ParameterGroups(u, funcTypes)
 		}),
-		Drifts: found,
-		Cycles: dependencyCycles(cycleGraph(g, root, files, units, opts.tests), files, crates, tsModules(root, files), opts.tests),
+		Drifts:  found,
+		Exclude: func(c report.Candidate) bool { return exampleFinding(c, examples) },
+		Cycles:  dependencyCycles(cycleGraph(g, root, files, units, opts.tests), files, crates, tsModules(root, files), opts.tests),
 	}, summary)
-	if len(examples) != 0 {
-		r = withoutExampleFindings(r, examples)
-	}
 	return r, conventions, recordHealth(db, root, r.Summary.Health)
 }
 

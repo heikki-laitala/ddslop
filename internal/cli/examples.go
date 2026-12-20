@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/heikki-laitala/ddslop/internal/flow"
+	"github.com/heikki-laitala/ddslop/internal/codemap"
 	"github.com/heikki-laitala/ddslop/internal/index"
 	"github.com/heikki-laitala/ddslop/internal/report"
 )
@@ -13,19 +13,23 @@ import (
 // rustExamples identifies Rust files under a Cargo package's examples/
 // (or the scan root's examples/ when there is no package). A module used
 // by non-example code remains eligible for findings wherever it lives.
-func rustExamples(files []index.File, libraries flow.Libraries) map[string]bool {
+func rustExamples(files []index.File, crates *codemap.Packages) map[string]bool {
+	isPlacedProductionRoot := func(file string) bool {
+		file = filepath.ToSlash(file)
+		return crates.Libraries.Roots[file] != "" || crates.BinaryRoots[file]
+	}
 	examples := map[string]bool{}
 	var production []index.File
 	for _, f := range files {
 		if languageOf(f.Path) != "rust" {
 			continue
 		}
-		dir := libraries.PackageOf(f.Path)
+		dir := crates.Libraries.PackageOf(f.Path)
 		if dir == "" {
 			dir = "."
 		}
 		rel, err := filepath.Rel(dir, f.Path)
-		if err == nil && strings.HasPrefix(filepath.ToSlash(rel), "examples/") && libraries.Roots[filepath.ToSlash(f.Path)] == "" {
+		if err == nil && strings.HasPrefix(filepath.ToSlash(rel), "examples/") && !isPlacedProductionRoot(f.Path) {
 			examples[f.Path] = true
 		} else {
 			production = append(production, f)
@@ -43,7 +47,7 @@ func rustExamples(files []index.File, libraries flow.Libraries) map[string]bool 
 	for i := 0; i < len(production); i++ {
 		f := production[i]
 		dir := moduleDir(f.Path)
-		if filepath.Base(f.Path) == "build.rs" || libraries.Roots[filepath.ToSlash(f.Path)] != "" {
+		if filepath.Base(f.Path) == "build.rs" || isPlacedProductionRoot(f.Path) {
 			dir = filepath.Dir(f.Path)
 		}
 		for _, name := range f.Modules {
@@ -58,14 +62,12 @@ func rustExamples(files []index.File, libraries flow.Libraries) map[string]bool 
 	return examples
 }
 
-// withoutExampleFindings keeps graph and trait resolution independent of
-// reporting: narrowing their inputs could make an ambiguous call resolve
-// or make a trait implemented by an example look removable.
-func withoutExampleFindings(r report.Report, examples map[string]bool) report.Report {
-	return report.Keep(r, func(c *report.Candidate) bool {
-		inExample := func(o report.Occurrence) bool { return examples[o.File] }
-		return (c.Target == nil || !inExample(*c.Target)) &&
-			!slices.ContainsFunc(c.Occurrences, inExample) &&
-			!slices.ContainsFunc(c.Steps, func(s report.Step) bool { return slices.ContainsFunc(s.Occurrences, inExample) })
-	})
+// exampleFinding keeps graph and trait resolution independent of reporting:
+// narrowing their inputs could make an ambiguous call resolve or make a
+// trait implemented by an example look removable.
+func exampleFinding(c report.Candidate, examples map[string]bool) bool {
+	inExample := func(o report.Occurrence) bool { return examples[o.File] }
+	return (c.Target != nil && inExample(*c.Target)) ||
+		slices.ContainsFunc(c.Occurrences, inExample) ||
+		slices.ContainsFunc(c.Steps, func(s report.Step) bool { return slices.ContainsFunc(s.Occurrences, inExample) })
 }

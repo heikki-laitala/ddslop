@@ -103,6 +103,8 @@ type Packages struct {
 	// Libraries are the libraries whose manifests move their root file
 	// out of src/lib.rs.
 	Libraries flow.Libraries
+	// BinaryRoots are the root files of explicitly placed Cargo binaries.
+	BinaryRoots map[string]bool
 }
 
 func (p *Packages) names() map[string]string {
