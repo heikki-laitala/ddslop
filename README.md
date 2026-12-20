@@ -132,9 +132,22 @@ Duplication 4.6% (12481 of 273802 lines); 6 unused functions and constants, 16 w
 ```
 
 The JSON `summary.health` has the same numbers. They always describe the
-whole repository, also with `--diff` and `--baseline`. Each check records
+whole repository, including with filters or `--top`. Each check records
 them in the index, and `ddslop stats` shows the trend: one line per
 commit or change, and how far duplication moved.
+
+For a short list, run `ddslop check --format compact --top 10 .`.
+Compact output shows each candidate's ID, kind, duplicated-node score,
+copy count and files on one line. Use `--path <file-or-directory>` to
+select candidates with occurrences at a path relative to the analysis
+root or an absolute path within it. Outside copies stay in the report.
+Combine `--path` with `--diff` to require both filters, and pass the same
+filters to `ddslop explain` to look up an ID. The JSON summary counts all
+matching candidates before `--top` limits the list.
+
+JSON `summary.files` counts non-generated files. `parsed_files` and
+`unchanged_files` count index work, including `generated_files`. Their
+sum equals `files + generated_files`.
 
 To check only what a change introduced, compare against a Git ref:
 
@@ -200,6 +213,9 @@ copied between test files (unless `--tests`), small functions, copies
 that share only a shape, public API of published crates and anything the
 compiler already reports are left out. Every threshold was measured on
 real codebases ([docs/architecture.md](docs/architecture.md)).
+Rust example programs are skipped by default. Use `--examples` to check
+them, including workspace packages under `examples/` and Cargo targets
+with explicit `[[example]]` paths. Their uses of production code still count.
 
 ## Know the codebase before writing
 
@@ -326,10 +342,13 @@ line's string literals.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--format` | text on a terminal, else JSON | `text`, `json` or `sarif` |
+| `--format` | text on a terminal, else JSON | `text`, `json`, `compact` or `sarif` |
+| `--top N` | 0 (all) | show up to N candidates in rank order |
+| `--path PATH` | off | report only candidates touching this file or directory (a missing path exits with code 2) |
 | `--diff REF` | off | report only candidates touching lines changed since `REF` |
 | `--baseline FILE` | off | skip candidates recorded in `FILE` |
 | `--tests` | off | include all test code (without it, only copied test helpers are reported) |
+| `--examples` | off | report findings in Rust example programs |
 | `--min-nodes` | 50 | smallest function, in syntax nodes |
 | `--min-similarity` | 0.8 | threshold for near misses |
 

@@ -103,6 +103,10 @@ type Packages struct {
 	// Libraries are the libraries whose manifests move their root file
 	// out of src/lib.rs.
 	Libraries flow.Libraries
+	// ProductionRoots holds explicitly placed Cargo binaries and build scripts.
+	ProductionRoots map[string]bool
+	// Examples holds example directories and explicit Cargo example targets.
+	Examples map[string]bool
 }
 
 func (p *Packages) names() map[string]string {

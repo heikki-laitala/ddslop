@@ -18,7 +18,7 @@ occurrence's code, lines holding a difference that becomes a parameter
 marked "*" and near-miss lines only some copies have marked "+". ID is a
 candidate's id from check (c3) or its fingerprint, which stays the same
 across runs. Give the same flags as the check that listed it (--diff,
---baseline, the size flags), since ids number that check's candidates.
+--baseline, --path, the size flags), since ids number that check's candidates.
 
 Flags:
 `
@@ -42,6 +42,7 @@ func runExplain(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("explain", explainUsage, stderr)
 	analysis := analysisFlags(fs)
 	format := fs.String("format", "", `output format, "text" or "json" (default: text on a terminal, json otherwise)`)
+	path := candidatePathFlag(fs)
 	diff := fs.String("diff", "", "number candidates as check --diff with this Git ref does")
 	baselinePath := fs.String("baseline", "", "number candidates as check --baseline with this file does")
 	baselineRef := fs.String("baseline-ref", "", "number candidates as check --baseline-ref with this ref does")
@@ -64,7 +65,7 @@ func runExplain(args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, err)
 	}
 
-	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef})
+	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef, path: *path})
 	if err != nil {
 		return fail(stderr, err)
 	}

@@ -355,11 +355,20 @@ type Reach struct {
 	// (mod holder { mod held; } gives holder::held), but those under a
 	// #[cfg] or a #[path], whose files other rules place.
 	NestedModules []string
+	// ModuleDeps includes conditional and nested out-of-line declarations.
+	ModuleDeps []ModuleDep
 	// PathModules are the modules the file declares out of line in a
 	// file a #[path] attribute names, each name with those files (one per
 	// #[cfg]-gated declaration), as index.File.Modules names them (wire.rs
 	// for #[path = "wire.rs"] mod wired;).
 	PathModules map[string][]string
+}
+
+// ModuleDep identifies a Rust module by its enclosing inline directory and
+// declared name or explicit file path. Test includes enclosing test gates.
+type ModuleDep struct {
+	Dir, Entry string
+	Test       bool
 }
 
 // FieldType is the type of one struct field: Server.store is a

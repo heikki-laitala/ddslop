@@ -80,7 +80,8 @@ pipeline, structs with the same fields, constants declared twice or
 written inline, unused public functions of unpublished crates, wrappers
 that only forward their parameters, and traits with a single
 implementation. Generated files are skipped, and so is test code unless
---tests is given. Extracted functions are kept in an index at
+--tests is given. Rust example findings require --examples. Extracted
+functions are kept in an index at
 <path>/.ddslop/index.db so unchanged files are not parsed again. Files
 are parsed on half the CPU cores; set DDSLOP_INDEX_THREADS to change
 that.
@@ -94,8 +95,11 @@ pull request. Exits 0 when nothing is found, 1 when candidates are found,
 has are not reported, also where the change moved them to another file:
 "--baseline-ref origin/main" in a pull request fails only on what it adds,
 with no baseline file to keep. With --fail-over N, it exits 1 only when the repository's
-duplication percentage is above N, still reporting every candidate: a
-softer gate for an existing codebase.
+duplication percentage is above N: a softer gate for an existing codebase.
+
+--path selects candidates touching a file or directory without narrowing
+the analysis. --top N shows only the N highest-ranked candidates after
+filtering, preserving the summary and exit status.
 
 Flags:
 `
@@ -295,6 +299,7 @@ func analysisFlags(fs *flag.FlagSet) func(root string) (options, error) {
 	minBlockNodes := fs.Int("min-block-nodes", 100, "ignore copied blocks inside functions with fewer syntax nodes than this (never below --min-nodes)")
 	minNearNodes := fs.Int("min-near-nodes", 150, "ignore near-miss copies of functions with fewer syntax nodes than this (never below --min-nodes)")
 	tests := fs.Bool("tests", false, "include test functions, test modules and test files")
+	examples := fs.Bool("examples", false, "include Rust example programs in findings")
 	minSim := fs.Float64("min-similarity", 0.8, "report near-miss copies at least this similar, above 0 and at most 1")
 	return func(root string) (options, error) {
 		cfg, err := config.Load(root)
@@ -314,7 +319,7 @@ func analysisFlags(fs *flag.FlagSet) func(root string) (options, error) {
 		configured(given, "min-block-nodes", cfg.MinBlockNodes, minBlockNodes)
 		configured(given, "min-near-nodes", cfg.MinNearNodes, minNearNodes)
 		configured(given, "tests", cfg.Tests, tests)
-		return options{minNodes: *minNodes, minBlockNodes: *minBlockNodes, minNearNodes: *minNearNodes, minSim: *minSim, tests: *tests}, nil
+		return options{minNodes: *minNodes, minBlockNodes: *minBlockNodes, minNearNodes: *minNearNodes, minSim: *minSim, tests: *tests, examples: *examples}, nil
 	}
 }
 
@@ -329,13 +334,18 @@ func configured[T any](given map[string]bool, name string, setting, flagValue *T
 func runCheck(args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("check", checkUsage, stderr)
 	analysis := analysisFlags(fs)
-	format := fs.String("format", "", `output format, "text", "json" or "sarif" (default: text on a terminal, json otherwise)`)
+	format := fs.String("format", "", `output format, "text", "json", "compact" or "sarif" (default: text on a terminal, json otherwise)`)
+	top := fs.Int("top", 0, "show only the N highest-ranked candidates (0 for all)")
+	path := candidatePathFlag(fs)
 	diff := fs.String("diff", "", "only report candidates touching lines changed since this Git ref (committed, staged, unstaged and untracked)")
 	baselinePath := fs.String("baseline", "", "do not report duplication already recorded in this baseline file (see ddslop baseline)")
 	baselineRef := fs.String("baseline-ref", "", "do not report duplication the code at this Git ref already has, also where it moved to another file: a gate on what a change adds, with no baseline file")
 	failOver := fs.Float64("fail-over", 0, "exit 1 only when the repository's duplication percentage is above this, instead of on any candidate (candidates are still reported)")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
+	}
+	if *top < 0 {
+		return fail(stderr, errors.New("--top must be non-negative"))
 	}
 	limited := false
 	fs.Visit(func(f *flag.Flag) { limited = limited || f.Name == "fail-over" })
@@ -351,11 +361,11 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	if *format, err = outputFormat(*format, stdout, "text", "json", "sarif"); err != nil {
+	if *format, err = outputFormat(*format, stdout, "text", "json", "compact", "sarif"); err != nil {
 		return fail(stderr, err)
 	}
 
-	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef})
+	r, err := filteredCheck(root, opts, filters{diff: *diff, baseline: *baselinePath, baselineRef: *baselineRef, path: *path})
 	if err != nil {
 		return fail(stderr, err)
 	}
@@ -363,7 +373,12 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		r.Summary.Health.Limit(*failOver)
 	}
 
+	if *top > 0 && *top < len(r.Candidates) {
+		r.Candidates = r.Candidates[:*top]
+	}
 	switch *format {
+	case "compact":
+		err = report.WriteCompact(stdout, r)
 	case "text":
 		err = report.WriteText(stdout, r)
 	case "sarif":
@@ -383,17 +398,43 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		}
 		return exitClean
 	}
-	if len(r.Candidates) > 0 {
+	if r.Summary.Candidates > 0 {
 		return exitFound
 	}
 	return exitClean
 }
 
 // filters are how check narrows its candidates: to those touching lines
-// changed since diff, and to those neither the baseline file nor the code
-// at baselineRef already has.
+// changed since diff, touching path, and unknown to the baseline file or ref.
 type filters struct {
-	diff, baseline, baselineRef string
+	diff, baseline, baselineRef, path string
+}
+
+func candidatePathFlag(fs *flag.FlagSet) *string {
+	return fs.String("path", "", "only report candidates touching this file or directory under the analysis root")
+}
+
+func candidatePath(root, path string) (string, error) {
+	if path == "" {
+		return "", nil
+	}
+	if filepath.IsAbs(path) {
+		absRoot, err := filepath.Abs(root)
+		if err != nil {
+			return "", err
+		}
+		path, err = filepath.Rel(absRoot, path)
+		if err != nil {
+			return "", err
+		}
+	}
+	if !filepath.IsLocal(path) {
+		return "", fmt.Errorf("--path %q must be inside the analysis root", path)
+	}
+	if _, err := os.Stat(filepath.Join(root, path)); err != nil {
+		return "", fmt.Errorf("--path %q: %w", path, err)
+	}
+	return filepath.ToSlash(filepath.Clean(path)), nil
 }
 
 // filteredCheck analyses root and narrows the candidates as check reports
@@ -403,8 +444,11 @@ func filteredCheck(root string, opts options, f filters) (report.Report, error) 
 	if f.baseline != "" && f.baselineRef != "" {
 		return report.Report{}, fmt.Errorf("--baseline and --baseline-ref both name what is known: give one")
 	}
+	path, err := candidatePath(root, f.path)
+	if err != nil {
+		return report.Report{}, err
+	}
 	var known baseline.Baseline
-	var err error
 	if f.baseline != "" {
 		if known, err = baseline.Load(f.baseline); err != nil {
 			return report.Report{}, err
@@ -434,6 +478,9 @@ func filteredCheck(root string, opts options, f filters) (report.Report, error) 
 	}
 	if f.diff != "" {
 		r = report.KeepChanged(r, f.diff, changes.Touches)
+	}
+	if path != "" && path != "." {
+		r = report.KeepPath(r, path)
 	}
 	return r, nil
 }
@@ -573,7 +620,7 @@ const baselineFile = ".ddslop-baseline.json"
 type options struct {
 	minNodes, minBlockNodes, minNearNodes int
 	minSim                                float64
-	tests                                 bool
+	tests, examples                       bool
 }
 
 // includedFiles lists the files under root with one of the extensions
@@ -655,6 +702,11 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	}
 	defer func() { _ = db.Close() }()
 	threads := threadCount()
+	crates := packages(root, files)
+	var examples map[string]bool
+	if !opts.examples {
+		examples = rustExamples(files, crates, opts.tests)
+	}
 
 	summary := report.Summary{ParsedFiles: stats.Parsed, UnchangedFiles: stats.Unchanged}
 	var units []unit.Unit
@@ -670,21 +722,23 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 			continue
 		}
 		summary.Files++
-		for _, u := range f.Units {
-			switch {
-			case u.Test && !opts.tests && isHelper(u):
-				helpers = append(helpers, u)
-			case u.Test && !opts.tests:
-				summary.TestUnits++
-			case u.Ignored:
-				summary.Ignored++
-			default:
-				units = append(units, u)
+		if !examples[f.Path] {
+			for _, u := range f.Units {
+				switch {
+				case u.Test && !opts.tests && isHelper(u):
+					helpers = append(helpers, u)
+				case u.Test && !opts.tests:
+					summary.TestUnits++
+				case u.Ignored:
+					summary.Ignored++
+				default:
+					units = append(units, u)
+				}
 			}
+			structs = appendAnalysed(structs, f.Decls.Structs, opts.tests, &summary, func(s unit.Struct) (bool, bool) { return s.Test, s.Ignored })
+			consts = appendAnalysed(consts, f.Decls.Consts, opts.tests, &summary, func(c unit.Const) (bool, bool) { return c.Test, c.Ignored })
+			enums = appendAnalysed(enums, f.Decls.Enums, opts.tests, &summary, func(e unit.Enum) (bool, bool) { return e.Test, e.Ignored })
 		}
-		structs = appendAnalysed(structs, f.Decls.Structs, opts.tests, &summary, func(s unit.Struct) (bool, bool) { return s.Test, s.Ignored })
-		consts = appendAnalysed(consts, f.Decls.Consts, opts.tests, &summary, func(c unit.Const) (bool, bool) { return c.Test, c.Ignored })
-		enums = appendAnalysed(enums, f.Decls.Enums, opts.tests, &summary, func(e unit.Enum) (bool, bool) { return e.Test, e.Ignored })
 		d := traitDecls[languageOf(f.Path)]
 		d.Traits = append(d.Traits, f.Decls.Traits...)
 		d.Impls = append(d.Impls, f.Decls.Impls...)
@@ -736,9 +790,8 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		FrequentDuplicated: frequentBlockDuplicated,
 	}, reported)
 	g, traits := callGraph(root, files)
-	crates := packages(root, files)
 	internal := internalCrates(root, files, crates)
-	flows := parallelFlows(g, traits, opts.minNodes)
+	flows := parallelFlows(g, traits, opts.minNodes, examples)
 	found, conventions := drifts(units, crates, judged)
 	importedWhole := wholeImported(root, files)
 	// The public items of these files are used by name only, if at all.
@@ -764,8 +817,9 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		Params: byLanguage(units, func(_ string, u []unit.Unit) []pattern.ParamGroup {
 			return pattern.ParameterGroups(u, funcTypes)
 		}),
-		Drifts: found,
-		Cycles: dependencyCycles(cycleGraph(g, root, files, units, opts.tests), files, crates, tsModules(root, files), opts.tests),
+		Drifts:  found,
+		Exclude: func(c report.Candidate) bool { return exampleFinding(c, examples) },
+		Cycles:  dependencyCycles(cycleGraph(g, root, files, units, opts.tests), files, crates, tsModules(root, files), opts.tests),
 	}, summary)
 	return r, conventions, recordHealth(db, root, r.Summary.Health)
 }
@@ -1847,16 +1901,17 @@ func callGraph(root string, files []index.File) (*flow.Graph, map[string]bool) {
 
 // families finds the parallel-flow families among the entry points,
 // ignoring steps smaller than minNodes.
-func families(g *flow.Graph, traits map[string]bool, minNodes int) []flow.ParallelFlow {
+func families(g *flow.Graph, traits map[string]bool, minNodes int, examples map[string]bool) []flow.ParallelFlow {
 	opts := parallelFlowOptions
 	opts.MinNodes = minNodes
-	return g.Parallel(g.Entries(traits), opts)
+	entries := slices.DeleteFunc(g.Entries(traits), func(i int) bool { return examples[g.Units[i].File] })
+	return g.Parallel(entries, opts)
 }
 
 // parallelFlows finds features running the same pipeline.
-func parallelFlows(g *flow.Graph, traits map[string]bool, minNodes int) []report.Flow {
+func parallelFlows(g *flow.Graph, traits map[string]bool, minNodes int, examples map[string]bool) []report.Flow {
 	var out []report.Flow
-	for _, pf := range families(g, traits, minNodes) {
+	for _, pf := range families(g, traits, minNodes, examples) {
 		f := report.Flow{MatchedNodes: pf.MatchedNodes, Cover: pf.Cover}
 		for _, e := range pf.Entries {
 			f.Entries = append(f.Entries, g.Units[e])
@@ -1952,6 +2007,9 @@ func markTest(f *index.File) {
 		f.References[i].Test = true
 	}
 	d := &f.Decls
+	for i := range d.Reach.ModuleDeps {
+		d.Reach.ModuleDeps[i].Test = true
+	}
 	for i := range d.Structs {
 		d.Structs[i].Test = true
 	}

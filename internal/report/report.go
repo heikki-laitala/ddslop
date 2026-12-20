@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"maps"
 	"math"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -27,6 +29,8 @@ type Report struct {
 
 // Summary says how much was analysed.
 type Summary struct {
+	// Files excludes GeneratedFiles. ParsedFiles and UnchangedFiles include
+	// generated files because they count index work.
 	Files          int `json:"files"`
 	GeneratedFiles int `json:"generated_files"`
 	Units          int `json:"units"`
@@ -233,6 +237,9 @@ type Findings struct {
 	Params     []pattern.ParamGroup
 	Drifts     []Drift
 	Cycles     []Cycle
+
+	// Exclude removes candidates before ranking and measuring health.
+	Exclude func(Candidate) bool
 }
 
 // Cycle is modules of a crate calling each other in a loop: the calls
@@ -353,6 +360,9 @@ func Build(languageOf func(file string) string, f Findings, summary Summary) Rep
 		candidates = append(candidates, cycleCandidate(languageOf(c.Sites[0].Unit.File), c))
 	}
 	candidates = slices.DeleteFunc(candidates, mostlyParameters)
+	if f.Exclude != nil {
+		candidates = slices.DeleteFunc(candidates, f.Exclude)
+	}
 	slices.SortStableFunc(candidates, func(a, b Candidate) int {
 		return cmp.Compare(b.Score.DuplicatedNodes, a.Score.DuplicatedNodes)
 	})
@@ -484,6 +494,19 @@ func KeepChanged(r Report, base string, touches func(file string, start, end int
 	})
 	r.Summary.Diff = base
 	return r
+}
+
+// KeepPath keeps candidates with an occurrence in path or beneath it.
+func KeepPath(r Report, path string) Report {
+	matches := func(o Occurrence) bool {
+		file := filepath.ToSlash(o.File)
+		return file == path || strings.HasPrefix(file, path+"/")
+	}
+	return Keep(r, func(c *Candidate) bool {
+		return slices.ContainsFunc(c.Occurrences, matches) || slices.ContainsFunc(c.Steps, func(s Step) bool {
+			return slices.ContainsFunc(s.Occurrences, matches)
+		})
+	})
 }
 
 // mostlyParameters reports whether a candidate's shared code would be
@@ -910,6 +933,27 @@ func size(c Candidate) string {
 		return fmt.Sprintf("%d lines", c.Score.Lines)
 	}
 	return fmt.Sprintf("%d copies of %d lines", c.Score.Occurrences, c.Score.Lines)
+}
+
+// WriteCompact writes one line per candidate with its rank score, copy
+// count and distinct files.
+func WriteCompact(w io.Writer, r Report) error {
+	for _, c := range r.Candidates {
+		files := map[string]bool{}
+		for _, o := range c.Occurrences {
+			files[o.File] = true
+		}
+		for _, step := range c.Steps {
+			for _, o := range step.Occurrences {
+				files[o.File] = true
+			}
+		}
+		if _, err := fmt.Fprintf(w, "%s %s score=%d copies=%d files=%q\n",
+			c.ID, c.Kind, c.Score.DuplicatedNodes, c.Score.Occurrences, slices.Sorted(maps.Keys(files))); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // WriteText writes the report for a human reading a terminal.

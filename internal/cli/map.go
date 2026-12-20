@@ -328,7 +328,7 @@ func buildMap(root, lang string, files []index.File, opts mapOptions) (mapJSON, 
 		m.Helpers = append(m.Helpers, helperJSON{Name: shortName(u.Name), File: u.File, Line: u.StartLine,
 			Signature: sourceLine(root, u.File, u.StartLine), Modules: h.Modules})
 	}
-	features := codemap.Features(g, families(g, traits, opts.minNodes), helperGroup, helpers)
+	features := codemap.Features(g, families(g, traits, opts.minNodes, nil), helperGroup, helpers)
 	for _, f := range features[:min(limit, len(features))] {
 		fj := featureJSON{Concern: "feature-pipelines", Flagged: "parallel-flow", Pattern: report.PipelinePattern,
 			Shape: located(g.Units[f.Shape]), Members: []string{}, MembersMore: max(0, len(f.Members)-limit),
@@ -424,7 +424,7 @@ func packages(root string, files []index.File) *codemap.Packages {
 	var placed []string // the root files of targets manifests place
 	out := &codemap.Packages{Names: map[string]string{}, Libraries: flow.Libraries{
 		Roots: map[string]string{}, Packages: map[string]bool{}, Targets: map[string]string{},
-	}}
+	}, ProductionRoots: map[string]bool{}, Examples: map[string]bool{"examples": true}}
 	seen := map[string]bool{}
 	for _, f := range files {
 		if languageOf(f.Path) != "rust" {
@@ -433,11 +433,23 @@ func packages(root string, files []index.File) *codemap.Packages {
 		for dir := filepath.Dir(f.Path); !seen[dir]; dir = filepath.Dir(dir) {
 			seen[dir] = true
 			manifest := manifest(root, dir)
+			if len(manifest) > 0 {
+				out.Examples[path.Join(filepath.ToSlash(dir), "examples")] = true
+			}
 			if name := rust.CrateName(manifest); name != "" {
 				out.Names[filepath.ToSlash(dir)] = name
 				out.Libraries.Packages[filepath.ToSlash(dir)] = true
 				for _, target := range rust.TargetPaths(manifest) {
 					placed = append(placed, path.Join(filepath.ToSlash(dir), target))
+				}
+				for _, example := range rust.TargetPaths(manifest, "example") {
+					out.Examples[path.Join(filepath.ToSlash(dir), example)] = true
+				}
+				for _, binary := range rust.TargetPaths(manifest, "bin") {
+					out.ProductionRoots[path.Join(filepath.ToSlash(dir), binary)] = true
+				}
+				if build := rust.BuildPath(manifest); build != "" {
+					out.ProductionRoots[path.Join(filepath.ToSlash(dir), build)] = true
 				}
 				if lib := rust.LibPath(manifest); lib != "" && path.Clean(lib) != "src/lib.rs" {
 					out.Libraries.Roots[path.Join(filepath.ToSlash(dir), lib)] = filepath.ToSlash(dir)
