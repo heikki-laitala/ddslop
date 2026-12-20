@@ -221,3 +221,32 @@ func TestCheckConditionalExampleModule(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckExampleModuleOwnership(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"test helper": {
+			"src/lib.rs":         exampleBody + "\n#[cfg(test)] mod support;",
+			"src/support.rs":     `#[path = "../examples/shared.rs"] mod shared;`,
+			"examples/shared.rs": exampleBody,
+		},
+		"placed target": {
+			"Cargo.toml":         "[package]\nname = \"demo\"\n[[example]]\nname = \"run\"\npath = \"demos/run.rs\"\n",
+			"src/lib.rs":         exampleBody,
+			"demos/run.rs":       `mod bridge { #[path = "../../shared.rs"] pub mod shared; } fn main() {}`,
+			"demos/bridge/.keep": "",
+			"shared.rs":          exampleBody,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := repo(t, files)
+			runCode(t, 0, "check", "--min-nodes", "1", root)
+			runCode(t, 1, "check", "--examples", "--min-nodes", "1", root)
+			if name == "placed target" {
+				files["src/lib.rs"] += "\n" + `#[path = "../shared.rs"] pub mod shared;`
+				requireRustProductionClone(t, repo(t, files), "shared.rs")
+			} else {
+				runCode(t, 1, "check", "--tests", "--min-nodes", "1", root)
+			}
+		})
+	}
+}
