@@ -131,6 +131,19 @@ func TestInstallIsIdempotentAndUpdatesTheSectionInPlace(t *testing.T) {
 	}
 }
 
+func TestInstallRecommendsBoundedCheckOutput(t *testing.T) {
+	root := t.TempDir()
+	install(t, root, Claude, Codex, Copilot)
+	for _, path := range []string{
+		"CLAUDE.md", "AGENTS.md", ".github/copilot-instructions.md",
+		".claude/skills/ddslop/SKILL.md", ".codex/skills/ddslop/SKILL.md", ".copilot/skills/ddslop/SKILL.md",
+	} {
+		if !strings.Contains(read(t, root, path), "ddslop check --format json --top 20 .") {
+			t.Errorf("%s does not recommend a bounded first check", path)
+		}
+	}
+}
+
 // With one instructions file a symlink to the other, either way round
 // (the other way is common too), the section goes into the real file
 // once, the link stays a link, and uninstall restores the real file.
