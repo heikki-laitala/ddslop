@@ -2125,14 +2125,12 @@ func publishValue(manifest []byte, want string) string {
 
 // TargetPaths returns the paths a Cargo.toml sets for its other targets'
 // root files ([[bin]], [[example]], [[test]], [[bench]]), relative to the
-// package, in manifest order.
-func TargetPaths(cargoToml []byte) []string {
-	return manifestValues(cargoToml, "path", "bin", "example", "test", "bench")
-}
-
-// BinaryPaths returns the root files explicitly set by [[bin]] tables.
-func BinaryPaths(cargoToml []byte) []string {
-	return manifestValues(cargoToml, "path", "bin")
+// package, in manifest order. Without a filter it includes all four kinds.
+func TargetPaths(cargoToml []byte, kinds ...string) []string {
+	if len(kinds) == 0 {
+		kinds = []string{"bin", "example", "test", "bench"}
+	}
+	return manifestValues(cargoToml, "path", kinds...)
 }
 
 // BuildPath returns the explicit [package] build script path, if set.

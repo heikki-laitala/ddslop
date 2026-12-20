@@ -214,7 +214,8 @@ that share only a shape, public API of published crates and anything the
 compiler already reports are left out. Every threshold was measured on
 real codebases ([docs/architecture.md](docs/architecture.md)).
 Rust example programs are skipped by default. Use `--examples` to check
-them. Their uses of production code still count.
+them, including workspace packages under `examples/` and Cargo targets
+with explicit `[[example]]` paths. Their uses of production code still count.
 
 ## Know the codebase before writing
 

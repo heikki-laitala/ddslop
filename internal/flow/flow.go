@@ -1216,7 +1216,7 @@ func (l Libraries) CrateOf(file string) string {
 	if crate, _, _, ok := l.Locate(file); ok {
 		return crate
 	}
-	if target := l.targetOf(filepath.ToSlash(file)); target != "" {
+	if target := l.TargetOf(filepath.ToSlash(file)); target != "" {
 		return target // a target the manifest places: a crate of its own
 	}
 	if pkg := l.MovedPackage(file); pkg != "" {
@@ -1232,10 +1232,10 @@ func (l Libraries) CrateOf(file string) string {
 	return CrateOf(file)
 }
 
-// targetOf returns the root file of the target a manifest places that a
+// TargetOf returns the root file of the target a manifest places that a
 // file belongs to (see Targets), or "": the file itself, else the deepest
 // directory holding it.
-func (l Libraries) targetOf(file string) string {
+func (l Libraries) TargetOf(file string) string {
 	if root := l.Targets[file]; root != "" {
 		return root
 	}
@@ -1318,7 +1318,7 @@ func (l Libraries) owns(file, dir, crate string) bool {
 		return strings.TrimPrefix(p, crate+"/")
 	}
 	rel, home := within(file), within(dir)+"/"
-	if rel == "build.rs" || rel == "src/main.rs" || l.targetOf(file) != "" {
+	if rel == "build.rs" || rel == "src/main.rs" || l.TargetOf(file) != "" {
 		return false
 	}
 	// A target directory is another target's, unless the manifest roots

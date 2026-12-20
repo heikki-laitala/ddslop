@@ -2595,13 +2595,18 @@ Main flags of `check`:
 | `--lang` | all | restrict to `go`, `ts`, `rust` |
 | `DDSLOP_INDEX_THREADS` (environment) | half the cores | files parsed in parallel |
 
-Rust files under a package's `examples/` stay indexed for uses, call
+Rust examples include files under the scan root's or a Cargo package's
+or workspace's `examples/` directory, including nested packages, and
+explicit `[[example]]` paths. They stay indexed for uses, call
 resolution and trait implementations. By default, example-only code
 does not contribute clone or declaration occurrences, and findings from
 shared analysis that refer to examples are excluded before calculating
 health metrics. Manifest-declared binaries and build scripts under
 `examples/` remain eligible, as do modules reached by production code,
-including through a Cargo build script's `#[path]` declaration.
+including through a build script or an inline Rust module's `#[path]`
+declaration. Test and benchmark files cannot bring an example module
+back into scope unless `--tests` is set. Filtering example entry points
+before grouping parallel flows preserves flows between production entries.
 `--examples` opts in independently of `--tests`.
 
 ### Exit codes
