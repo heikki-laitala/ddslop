@@ -328,7 +328,7 @@ func buildMap(root, lang string, files []index.File, opts mapOptions) (mapJSON, 
 		m.Helpers = append(m.Helpers, helperJSON{Name: shortName(u.Name), File: u.File, Line: u.StartLine,
 			Signature: sourceLine(root, u.File, u.StartLine), Modules: h.Modules})
 	}
-	features := codemap.Features(g, families(g, traits, opts.minNodes), helperGroup, helpers)
+	features := codemap.Features(g, families(g, traits, opts.minNodes, nil), helperGroup, helpers)
 	for _, f := range features[:min(limit, len(features))] {
 		fj := featureJSON{Concern: "feature-pipelines", Flagged: "parallel-flow", Pattern: report.PipelinePattern,
 			Shape: located(g.Units[f.Shape]), Members: []string{}, MembersMore: max(0, len(f.Members)-limit),

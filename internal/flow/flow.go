@@ -1427,12 +1427,13 @@ func (g *Graph) Slice(entry, maxDepth int) []Step {
 
 // ParallelOptions control how feature slices are compared.
 type ParallelOptions struct {
-	Depth          int     // slice depth from each entry point
-	MinNodes       int     // steps smaller than this are ignored
-	MinSteps       int     // least number of aligned steps for a parallel flow
-	MinCover       float64 // least share of the features' own code aligned
-	MinStepSim     float64 // least similarity of two aligned steps
-	SharedFraction float64 // steps reached by more than this share of entries (and more than 2) are shared infrastructure
+	ExcludeFile    func(string) bool // files ineligible as entries or matched steps
+	Depth          int               // slice depth from each entry point
+	MinNodes       int               // steps smaller than this are ignored
+	MinSteps       int               // least number of aligned steps for a parallel flow
+	MinCover       float64           // least share of the features' own code aligned
+	MinStepSim     float64           // least similarity of two aligned steps
+	SharedFraction float64           // steps reached by more than this share of entries (and more than 2) are shared infrastructure
 }
 
 // ParallelFlow is a family of features that run the same pipeline through
@@ -1465,6 +1466,12 @@ type AlignedStep struct {
 // matched steps covering at least MinCover of its own code is a parallel
 // pair, and parallel pairs are grouped into families around anchors.
 func (g *Graph) Parallel(entries []int, opts ParallelOptions) []ParallelFlow {
+	eligible := func(u int) bool {
+		return opts.ExcludeFile == nil || !opts.ExcludeFile(g.Units[u].File)
+	}
+	if opts.ExcludeFile != nil {
+		entries = slices.DeleteFunc(slices.Clone(entries), func(u int) bool { return !eligible(u) })
+	}
 	sliceOf := make([][]int, len(entries))
 	reach := map[int]int{}
 	for i, e := range entries {
@@ -1476,7 +1483,7 @@ func (g *Graph) Parallel(entries []int, opts ParallelOptions) []ParallelFlow {
 	comparable := map[int]bool{}
 	for u, n := range reach {
 		shared := n > 2 && float64(n) > opts.SharedFraction*float64(len(entries))
-		if g.Units[u].Nodes >= opts.MinNodes && !shared {
+		if g.Units[u].Nodes >= opts.MinNodes && !shared && eligible(u) {
 			comparable[u] = true
 		}
 	}

@@ -743,7 +743,8 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	}, reported)
 	g, traits := callGraph(root, files)
 	internal := internalCrates(root, files, crates)
-	flows := parallelFlows(g, traits, opts.minNodes)
+	excludeExample := func(file string) bool { return examples[file] }
+	flows := parallelFlows(g, traits, opts.minNodes, excludeExample)
 	found, conventions := drifts(units, crates, judged)
 	importedWhole := wholeImported(root, files)
 	// The public items of these files are used by name only, if at all.
@@ -755,7 +756,7 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	r := report.Build(languageOf, report.Findings{
 		// The graph and trait analysis retain examples as evidence. Omit
 		// findings involving them before computing report totals.
-		ExcludeFile: func(file string) bool { return examples[file] },
+		ExcludeFile: excludeExample,
 		Groups:      append(groups, helperGroups...), NearMisses: nearMisses, Blocks: blocks, Flows: flows,
 		Structs: byLanguage(structs, func(_ string, s []unit.Struct) []clone.StructGroup { return clone.Structs(s, minStructFields) }),
 		Enums:   byLanguage(enums, func(_ string, e []unit.Enum) []clone.EnumGroup { return clone.Enums(e) }),
@@ -1872,16 +1873,17 @@ func callGraph(root string, files []index.File) (*flow.Graph, map[string]bool) {
 
 // families finds the parallel-flow families among the entry points,
 // ignoring steps smaller than minNodes.
-func families(g *flow.Graph, traits map[string]bool, minNodes int) []flow.ParallelFlow {
+func families(g *flow.Graph, traits map[string]bool, minNodes int, excludeFile func(string) bool) []flow.ParallelFlow {
 	opts := parallelFlowOptions
 	opts.MinNodes = minNodes
+	opts.ExcludeFile = excludeFile
 	return g.Parallel(g.Entries(traits), opts)
 }
 
 // parallelFlows finds features running the same pipeline.
-func parallelFlows(g *flow.Graph, traits map[string]bool, minNodes int) []report.Flow {
+func parallelFlows(g *flow.Graph, traits map[string]bool, minNodes int, excludeFile func(string) bool) []report.Flow {
 	var out []report.Flow
-	for _, pf := range families(g, traits, minNodes) {
+	for _, pf := range families(g, traits, minNodes, excludeFile) {
 		f := report.Flow{MatchedNodes: pf.MatchedNodes, Cover: pf.Cover}
 		for _, e := range pf.Entries {
 			f.Entries = append(f.Entries, g.Units[e])

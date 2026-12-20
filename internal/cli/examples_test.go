@@ -17,12 +17,14 @@ func TestCheckRustExamples(t *testing.T) {
         println!("{}", value);
     }
     sample::used_by_example();
+    sample::example_only_use();
 }
 `
 	root := repo(t, map[string]string{
 		"crate/Cargo.toml": "[package]\nname = 'sample'\npublish = false\n",
 		"crate/src/lib.rs": `
 pub fn used_by_example() {}
+pub fn example_only_use() {}
 pub fn unused_control() {}
 pub fn library_only() {}
 fn library_caller() {
@@ -70,7 +72,7 @@ impl ExampleOnly for Demo { fn preview(&self) {} }
 					case "dead-code", "too-public":
 						unusedControl = unusedControl || (candidate.Kind == "dead-code" && occurrence.Name == "unused_control")
 						privateControl = privateControl || (candidate.Kind == "too-public" && occurrence.Name == "library_only")
-						if occurrence.Name == "used_by_example" {
+						if occurrence.Name == "used_by_example" || occurrence.Name == "example_only_use" {
 							t.Errorf("%s ignores the example's library call", candidate.Kind)
 						}
 					case "single-impl-trait":
