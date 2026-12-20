@@ -2599,10 +2599,10 @@ Rust files under a package's `examples/` stay indexed for uses, call
 resolution and trait implementations. By default, example-only code
 does not contribute clone or declaration occurrences, and findings from
 shared analysis that refer to examples are excluded before calculating
-health metrics. Manifest-declared binaries under `examples/` remain
-eligible, as do modules reached by production code, including by a Cargo
-build script using `#[path]`. `--examples` opts in independently of
-`--tests`.
+health metrics. Manifest-declared binaries and build scripts under
+`examples/` remain eligible, as do modules reached by production code,
+including through a Cargo build script's `#[path]` declaration.
+`--examples` opts in independently of `--tests`.
 
 ### Exit codes
 

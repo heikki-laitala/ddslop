@@ -2135,6 +2135,15 @@ func BinaryPaths(cargoToml []byte) []string {
 	return manifestValues(cargoToml, "path", "bin")
 }
 
+// BuildPath returns the explicit [package] build script path, if set.
+func BuildPath(cargoToml []byte) string {
+	build := manifestValue(cargoToml, "package", "build")
+	if build == "true" || build == "false" {
+		return ""
+	}
+	return build
+}
+
 // LibPath returns the [lib] path a Cargo.toml sets for its library's root
 // file, relative to the package, or "" when it keeps Cargo's default.
 func LibPath(cargoToml []byte) string {

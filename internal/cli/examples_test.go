@@ -80,6 +80,16 @@ func TestCheckKeepsBuildScriptModulesUnderExamples(t *testing.T) {
 	requireRustProductionClone(t, root, "examples/support/mod.rs")
 }
 
+func TestCheckKeepsPlacedBuildScriptModulesUnderExamples(t *testing.T) {
+	root := repo(t, map[string]string{
+		"Cargo.toml":              "[package]\nname = \"demo\"\nbuild = \"examples/build.rs\"\n",
+		"examples/build.rs":       "#[path = \"support/mod.rs\"] mod support;\nfn main() { support::prepare(); }",
+		"examples/support/mod.rs": exampleBody,
+		"src/lib.rs":              exampleBody,
+	})
+	requireRustProductionClone(t, root, "examples/support/mod.rs")
+}
+
 func TestCheckKeepsCargoBinaryUnderExamples(t *testing.T) {
 	root := repo(t, map[string]string{
 		"Cargo.toml":       "[package]\nname = \"demo\"\n\n[[bin]]\nname = \"tool\"\npath = \"examples/tool.rs\"\n",
