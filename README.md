@@ -330,7 +330,7 @@ line's string literals.
 | `--diff REF` | off | report only candidates touching lines changed since `REF` |
 | `--baseline FILE` | off | skip candidates recorded in `FILE` |
 | `--tests` | off | include all test code (without it, only copied test helpers are reported) |
-| `--examples` | off | include findings in Rust packages' `examples/` directories |
+| `--examples` | off | include findings in Rust example programs |
 | `--min-nodes` | 50 | smallest function, in syntax nodes |
 | `--min-similarity` | 0.8 | threshold for near misses |
 

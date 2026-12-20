@@ -295,7 +295,7 @@ func analysisFlags(fs *flag.FlagSet) func(root string) (options, error) {
 	minBlockNodes := fs.Int("min-block-nodes", 100, "ignore copied blocks inside functions with fewer syntax nodes than this (never below --min-nodes)")
 	minNearNodes := fs.Int("min-near-nodes", 150, "ignore near-miss copies of functions with fewer syntax nodes than this (never below --min-nodes)")
 	tests := fs.Bool("tests", false, "include test functions, test modules and test files")
-	examples := fs.Bool("examples", false, "include findings in Rust examples/ directories")
+	examples := fs.Bool("examples", false, "include findings in Rust example programs")
 	minSim := fs.Float64("min-similarity", 0.8, "report near-miss copies at least this similar, above 0 and at most 1")
 	return func(root string) (options, error) {
 		cfg, err := config.Load(root)

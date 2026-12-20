@@ -103,6 +103,9 @@ type Packages struct {
 	// Libraries are the libraries whose manifests move their root file
 	// out of src/lib.rs.
 	Libraries flow.Libraries
+	// ExampleTargets classifies files reached from explicitly placed Cargo
+	// examples, library roots and binary roots.
+	ExampleTargets map[string]bool
 }
 
 func (p *Packages) names() map[string]string {
@@ -134,15 +137,17 @@ func packageOf(file string, crates *Packages) (string, bool) {
 
 // IsExample reports whether a Rust file is under its Cargo package's
 // conventional examples directory, or the scan root's examples directory
-// when no manifest identifies the package. A moved library and its
-// modules retain their production classification.
+// when no manifest identifies the package. Known Cargo targets and their
+// declared modules take precedence over the directory convention.
 func (p *Packages) IsExample(file string) bool {
 	file = filepath.ToSlash(file)
 	if !strings.HasSuffix(file, ".rs") {
 		return false
 	}
-	if _, _, _, library := p.libraries().Locate(file); library {
-		return false
+	if p != nil {
+		if example, known := p.ExampleTargets[file]; known {
+			return example
+		}
 	}
 	if dir, ok := packageOf(file, p); ok && dir != "." {
 		file = strings.TrimPrefix(file, dir+"/")

@@ -23,6 +23,19 @@ func TestCheckRustExampleOptIn(t *testing.T) {
 			"[lib]\npath = \"examples/lib.rs\"\n",
 		"moved/examples/lib.rs":   "mod child;\n" + program,
 		"moved/examples/child.rs": program,
+		"mixed/Cargo.toml": "[package]\nname = \"mixed\"\nedition = \"2024\"\n" +
+			"[lib]\npath = \"examples/lib.rs\"\n",
+		"mixed/examples/lib.rs":          "mod child;\n" + program,
+		"mixed/examples/child/mod.rs":    "mod nested;\n" + program,
+		"mixed/examples/child/nested.rs": program,
+		"mixed/examples/first.rs":        program,
+		"mixed/examples/second/main.rs":  program,
+		"tool/Cargo.toml": "[package]\nname = \"tool\"\nautoexamples = false\n" +
+			"[[bin]]\nname = \"tool\"\npath = \"examples/tool.rs\"\n" +
+			"[[example]]\nname = \"placed\"\npath = \"demos/placed.rs\"\n",
+		"tool/examples/tool.rs":    "mod support;\n" + program,
+		"tool/examples/support.rs": program,
+		"tool/demos/placed.rs":     program,
 	})
 	for _, flags := range [][]string{nil, {"--tests"}, {"--examples"}, {"--tests", "--examples"}} {
 		args := append([]string{"check", "--format", "json"}, flags...)
@@ -45,6 +58,14 @@ func TestCheckRustExampleOptIn(t *testing.T) {
 			"nested/src/examples/second.rs":  true,
 			"moved/examples/lib.rs":          true,
 			"moved/examples/child.rs":        true,
+			"mixed/examples/lib.rs":          true,
+			"mixed/examples/child/mod.rs":    true,
+			"mixed/examples/child/nested.rs": true,
+			"mixed/examples/first.rs":        slices.Contains(flags, "--examples"),
+			"mixed/examples/second/main.rs":  slices.Contains(flags, "--examples"),
+			"tool/examples/tool.rs":          true,
+			"tool/examples/support.rs":       true,
+			"tool/demos/placed.rs":           slices.Contains(flags, "--examples"),
 		} {
 			if paths[file] != want {
 				t.Errorf("flags %v: exact clone occurrence in %s = %t, want %t", flags, file, paths[file], want)

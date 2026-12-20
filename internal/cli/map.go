@@ -422,6 +422,7 @@ func located(u unit.Unit) string {
 // libraries whose manifests move their root file out of src/lib.rs.
 func packages(root string, files []index.File) *codemap.Packages {
 	var placed []string // the root files of targets manifests place
+	var examples, production []string
 	out := &codemap.Packages{Names: map[string]string{}, Libraries: flow.Libraries{
 		Roots: map[string]string{}, Packages: map[string]bool{}, Targets: map[string]string{},
 	}}
@@ -439,7 +440,18 @@ func packages(root string, files []index.File) *codemap.Packages {
 				for _, target := range rust.TargetPaths(manifest) {
 					placed = append(placed, path.Join(filepath.ToSlash(dir), target))
 				}
-				if lib := rust.LibPath(manifest); lib != "" && path.Clean(lib) != "src/lib.rs" {
+				for _, example := range rust.ExamplePaths(manifest) {
+					examples = append(examples, filepath.Join(dir, example))
+				}
+				for _, binary := range rust.BinaryPaths(manifest) {
+					production = append(production, filepath.Join(dir, binary))
+				}
+				lib := rust.LibPath(manifest)
+				if lib == "" {
+					lib = "src/lib.rs"
+				}
+				production = append(production, filepath.Join(dir, lib))
+				if path.Clean(lib) != "src/lib.rs" {
 					out.Libraries.Roots[path.Join(filepath.ToSlash(dir), lib)] = filepath.ToSlash(dir)
 				}
 			}
@@ -449,7 +461,55 @@ func packages(root string, files []index.File) *codemap.Packages {
 		}
 	}
 	addTargets(out.Libraries, placed, files)
+	out.ExampleTargets = classifyExampleTargets(files, examples, production)
 	return out
+}
+
+// classifyExampleTargets follows module declarations from known target roots.
+// Directory ownership alone would claim neighboring automatic examples for a
+// library placed under examples/.
+func classifyExampleTargets(files []index.File, examples, production []string) map[string]bool {
+	byPath := make(map[string]index.File, len(files))
+	for _, f := range files {
+		byPath[f.Path] = f
+	}
+	type module struct{ file, dir string }
+	kinds := map[string]bool{}
+	for _, example := range []bool{true, false} {
+		roots := production
+		if example {
+			roots = examples
+		}
+		var queue []module
+		for _, root := range roots {
+			queue = append(queue, module{root, filepath.Dir(root)})
+		}
+		for len(queue) > 0 {
+			m := queue[0]
+			queue = queue[1:]
+			file, ok := byPath[m.file]
+			if known, seen := kinds[filepath.ToSlash(m.file)]; !ok || seen && known == example {
+				continue
+			}
+			kinds[filepath.ToSlash(m.file)] = example
+			for _, name := range file.Modules {
+				for _, child := range moduleFiles(m.file, m.dir, name) {
+					dir := moduleDir(child)
+					if strings.HasSuffix(name, ".rs") {
+						dir = filepath.Dir(child)
+					}
+					queue = append(queue, module{child, dir})
+				}
+			}
+			for _, nested := range file.Decls.Reach.NestedModules {
+				dir, name := filepath.Split(filepath.FromSlash(strings.ReplaceAll(nested, "::", "/")))
+				for _, child := range moduleFiles(m.file, filepath.Join(m.dir, dir), name) {
+					queue = append(queue, module{child, moduleDir(child)})
+				}
+			}
+		}
+	}
+	return kinds
 }
 
 // addTargets maps each placed target's files to its root file (see

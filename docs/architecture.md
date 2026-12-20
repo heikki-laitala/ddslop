@@ -978,9 +978,10 @@ duplication, and are dropped below a threshold.
   `Display` impls, match tables mapping variants to different strings, and
   same-shaped one-line delegations had 12.7-19.8. The rule dropped 41
   candidates there and kept all 12 audited real targets.
-- Rust files under a package's `examples/` directory are skipped for
-  findings by default. Libraries placed there by a Cargo manifest and
-  their modules remain eligible for findings. Examples remain indexed
+- Rust files under a package's `examples/` directory and examples with
+  manifest-declared paths are skipped for findings by default. Libraries
+  and manifest-declared binaries, including their declared modules,
+  remain eligible for findings under `examples/`. Examples remain indexed
   and supply references and trait implementations for production
   analysis. Use `--examples` to report example findings and `--tests`
   to include test code independently.
