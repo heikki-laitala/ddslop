@@ -233,6 +233,9 @@ type Findings struct {
 	Params     []pattern.ParamGroup
 	Drifts     []Drift
 	Cycles     []Cycle
+
+	// ExcludeFile suppresses findings that involve a file kept for analysis evidence.
+	ExcludeFile func(file string) bool
 }
 
 // Cycle is modules of a crate calling each other in a loop: the calls
@@ -353,6 +356,16 @@ func Build(languageOf func(file string) string, f Findings, summary Summary) Rep
 		candidates = append(candidates, cycleCandidate(languageOf(c.Sites[0].Unit.File), c))
 	}
 	candidates = slices.DeleteFunc(candidates, mostlyParameters)
+	if f.ExcludeFile != nil {
+		excluded := func(o Occurrence) bool { return f.ExcludeFile(o.File) }
+		candidates = slices.DeleteFunc(candidates, func(c Candidate) bool {
+			return c.Target != nil && excluded(*c.Target) ||
+				slices.ContainsFunc(c.Occurrences, excluded) ||
+				slices.ContainsFunc(c.Steps, func(s Step) bool {
+					return slices.ContainsFunc(s.Occurrences, excluded)
+				})
+		})
+	}
 	slices.SortStableFunc(candidates, func(a, b Candidate) int {
 		return cmp.Compare(b.Score.DuplicatedNodes, a.Score.DuplicatedNodes)
 	})

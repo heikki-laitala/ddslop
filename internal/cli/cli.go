@@ -295,6 +295,7 @@ func analysisFlags(fs *flag.FlagSet) func(root string) (options, error) {
 	minBlockNodes := fs.Int("min-block-nodes", 100, "ignore copied blocks inside functions with fewer syntax nodes than this (never below --min-nodes)")
 	minNearNodes := fs.Int("min-near-nodes", 150, "ignore near-miss copies of functions with fewer syntax nodes than this (never below --min-nodes)")
 	tests := fs.Bool("tests", false, "include test functions, test modules and test files")
+	examples := fs.Bool("examples", false, "include findings in Rust examples/ directories")
 	minSim := fs.Float64("min-similarity", 0.8, "report near-miss copies at least this similar, above 0 and at most 1")
 	return func(root string) (options, error) {
 		cfg, err := config.Load(root)
@@ -314,7 +315,7 @@ func analysisFlags(fs *flag.FlagSet) func(root string) (options, error) {
 		configured(given, "min-block-nodes", cfg.MinBlockNodes, minBlockNodes)
 		configured(given, "min-near-nodes", cfg.MinNearNodes, minNearNodes)
 		configured(given, "tests", cfg.Tests, tests)
-		return options{minNodes: *minNodes, minBlockNodes: *minBlockNodes, minNearNodes: *minNearNodes, minSim: *minSim, tests: *tests}, nil
+		return options{minNodes: *minNodes, minBlockNodes: *minBlockNodes, minNearNodes: *minNearNodes, minSim: *minSim, tests: *tests, examples: *examples}, nil
 	}
 }
 
@@ -574,6 +575,7 @@ type options struct {
 	minNodes, minBlockNodes, minNearNodes int
 	minSim                                float64
 	tests                                 bool
+	examples                              bool
 }
 
 // includedFiles lists the files under root with one of the extensions
@@ -655,6 +657,9 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	}
 	defer func() { _ = db.Close() }()
 	threads := threadCount()
+	crates := packages(root, files)
+	// Examples still participate in name resolution and reachability.
+	skippedExample := func(file string) bool { return !opts.examples && crates.IsExample(file) }
 
 	summary := report.Summary{ParsedFiles: stats.Parsed, UnchangedFiles: stats.Unchanged}
 	var units []unit.Unit
@@ -667,6 +672,14 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	for _, f := range files {
 		if f.Generated {
 			summary.GeneratedFiles++
+			continue
+		}
+		d := traitDecls[languageOf(f.Path)]
+		d.Traits = append(d.Traits, f.Decls.Traits...)
+		d.Impls = append(d.Impls, f.Decls.Impls...)
+		d.TypeNames = append(d.TypeNames, f.Decls.TypeNames...)
+		traitDecls[languageOf(f.Path)] = d
+		if skippedExample(f.Path) {
 			continue
 		}
 		summary.Files++
@@ -685,11 +698,6 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		structs = appendAnalysed(structs, f.Decls.Structs, opts.tests, &summary, func(s unit.Struct) (bool, bool) { return s.Test, s.Ignored })
 		consts = appendAnalysed(consts, f.Decls.Consts, opts.tests, &summary, func(c unit.Const) (bool, bool) { return c.Test, c.Ignored })
 		enums = appendAnalysed(enums, f.Decls.Enums, opts.tests, &summary, func(e unit.Enum) (bool, bool) { return e.Test, e.Ignored })
-		d := traitDecls[languageOf(f.Path)]
-		d.Traits = append(d.Traits, f.Decls.Traits...)
-		d.Impls = append(d.Impls, f.Decls.Impls...)
-		d.TypeNames = append(d.TypeNames, f.Decls.TypeNames...)
-		traitDecls[languageOf(f.Path)] = d
 		funcTypes = append(funcTypes, f.Decls.FuncTypes...)
 	}
 	summary.Units = len(units) + len(helpers)
@@ -736,7 +744,6 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		FrequentDuplicated: frequentBlockDuplicated,
 	}, reported)
 	g, traits := callGraph(root, files)
-	crates := packages(root, files)
 	internal := internalCrates(root, files, crates)
 	flows := parallelFlows(g, traits, opts.minNodes)
 	found, conventions := drifts(units, crates, judged)
@@ -748,7 +755,8 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		return report.Report{}, nil, err
 	}
 	r := report.Build(languageOf, report.Findings{
-		Groups: append(groups, helperGroups...), NearMisses: nearMisses, Blocks: blocks, Flows: flows,
+		ExcludeFile: skippedExample,
+		Groups:      append(groups, helperGroups...), NearMisses: nearMisses, Blocks: blocks, Flows: flows,
 		Structs: byLanguage(structs, func(_ string, s []unit.Struct) []clone.StructGroup { return clone.Structs(s, minStructFields) }),
 		Enums:   byLanguage(enums, func(_ string, e []unit.Enum) []clone.EnumGroup { return clone.Enums(e) }),
 		Consts:  byLanguage(consts, func(_ string, c []unit.Const) []clone.ConstGroup { return clone.Constants(c) }),
