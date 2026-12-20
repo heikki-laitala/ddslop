@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,7 +14,7 @@ import (
 // rustExamples identifies Rust files under a Cargo package's examples/
 // (or the scan root's examples/ when there is no package). A module used
 // by non-example code remains eligible for findings wherever it lives.
-func rustExamples(files []index.File, crates *codemap.Packages) map[string]bool {
+func rustExamples(files []index.File, crates *codemap.Packages, tests bool) map[string]bool {
 	isPlacedProductionRoot := func(file string) bool {
 		file = filepath.ToSlash(file)
 		return crates.Libraries.Roots[file] != "" || crates.ProductionRoots[file]
@@ -24,14 +25,17 @@ func rustExamples(files []index.File, crates *codemap.Packages) map[string]bool 
 		if languageOf(f.Path) != "rust" {
 			continue
 		}
-		dir := crates.Libraries.PackageOf(f.Path)
-		if dir == "" {
-			dir = "."
+		file := filepath.ToSlash(f.Path)
+		example := crates.Examples[crates.Libraries.TargetOf(file)]
+		for part := file; part != "." && part != "/"; part = path.Dir(part) {
+			if crates.Examples[part] {
+				example = true
+				break
+			}
 		}
-		rel, err := filepath.Rel(dir, f.Path)
-		if err == nil && strings.HasPrefix(filepath.ToSlash(rel), "examples/") && !isPlacedProductionRoot(f.Path) {
+		if example && !isPlacedProductionRoot(file) {
 			examples[f.Path] = true
-		} else {
+		} else if tests || !isTestFile(f.Path, crates) {
 			production = append(production, f)
 		}
 	}
@@ -50,12 +54,25 @@ func rustExamples(files []index.File, crates *codemap.Packages) map[string]bool 
 		if filepath.Base(f.Path) == "build.rs" || isPlacedProductionRoot(f.Path) {
 			dir = filepath.Dir(f.Path)
 		}
+		include := func(child string) {
+			if examples[child] {
+				delete(examples, child)
+				production = append(production, byPath[child])
+			}
+		}
 		for _, name := range f.Modules {
 			for _, child := range moduleFiles(f.Path, dir, name) {
-				if examples[child] {
-					delete(examples, child)
-					production = append(production, byPath[child])
-				}
+				include(child)
+			}
+		}
+		for _, nested := range f.Decls.Reach.NestedPaths {
+			include(filepath.Join(dir, nested))
+		}
+		for _, nested := range f.Decls.Reach.NestedModules {
+			parts := strings.Split(nested, "::")
+			inner := filepath.Join(append([]string{dir}, parts[:len(parts)-1]...)...)
+			for _, child := range moduleFiles(f.Path, inner, parts[len(parts)-1]) {
+				include(child)
 			}
 		}
 	}

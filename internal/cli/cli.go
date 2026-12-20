@@ -660,7 +660,7 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	crates := packages(root, files)
 	var examples map[string]bool
 	if !opts.examples {
-		examples = rustExamples(files, crates)
+		examples = rustExamples(files, crates, opts.tests)
 	}
 
 	summary := report.Summary{ParsedFiles: stats.Parsed, UnchangedFiles: stats.Unchanged}
@@ -746,7 +746,7 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	}, reported)
 	g, traits := callGraph(root, files)
 	internal := internalCrates(root, files, crates)
-	flows := parallelFlows(g, traits, opts.minNodes)
+	flows := parallelFlows(g, traits, opts.minNodes, examples)
 	found, conventions := drifts(units, crates, judged)
 	importedWhole := wholeImported(root, files)
 	// The public items of these files are used by name only, if at all.
@@ -1856,16 +1856,17 @@ func callGraph(root string, files []index.File) (*flow.Graph, map[string]bool) {
 
 // families finds the parallel-flow families among the entry points,
 // ignoring steps smaller than minNodes.
-func families(g *flow.Graph, traits map[string]bool, minNodes int) []flow.ParallelFlow {
+func families(g *flow.Graph, traits map[string]bool, minNodes int, examples map[string]bool) []flow.ParallelFlow {
 	opts := parallelFlowOptions
 	opts.MinNodes = minNodes
-	return g.Parallel(g.Entries(traits), opts)
+	entries := slices.DeleteFunc(g.Entries(traits), func(i int) bool { return examples[g.Units[i].File] })
+	return g.Parallel(entries, opts)
 }
 
 // parallelFlows finds features running the same pipeline.
-func parallelFlows(g *flow.Graph, traits map[string]bool, minNodes int) []report.Flow {
+func parallelFlows(g *flow.Graph, traits map[string]bool, minNodes int, examples map[string]bool) []report.Flow {
 	var out []report.Flow
-	for _, pf := range families(g, traits, minNodes) {
+	for _, pf := range families(g, traits, minNodes, examples) {
 		f := report.Flow{MatchedNodes: pf.MatchedNodes, Cover: pf.Cover}
 		for _, e := range pf.Entries {
 			f.Entries = append(f.Entries, g.Units[e])

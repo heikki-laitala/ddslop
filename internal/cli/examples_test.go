@@ -135,3 +135,56 @@ func TestCheckRustExampleFindingsExcludedFromHealth(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckInlineExampleModule(t *testing.T) {
+	root := repo(t, map[string]string{
+		"Cargo.toml":         "[package]\nname = \"demo\"\n",
+		"src/lib.rs":         exampleBody + "\npub mod bridge { #[path = \"../../examples/shared.rs\"] pub mod shared; }",
+		"src/bridge/.keep":   "",
+		"examples/shared.rs": exampleBody,
+	})
+	requireRustProductionClone(t, root, "examples/shared.rs")
+}
+
+func TestCheckExampleOnly(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"integration test": {"tests/it.rs": `#[path = "../examples/common/mod.rs"] mod common;`, "examples/common/mod.rs": exampleBody},
+		"benchmark":        {"benches/bench.rs": `#[path = "../examples/common/mod.rs"] mod common;`, "examples/common/mod.rs": exampleBody},
+		"workspace":        {"Cargo.toml": "[workspace]\nmembers = [\"examples/*\"]\n", "examples/app/Cargo.toml": "[package]\nname = \"app\"\n", "examples/app/src/main.rs": exampleBody + "fn main() {}\n"},
+		"explicit target module": {
+			"Cargo.toml":           "[package]\nname = \"demo\"\n[[example]]\nname = \"demo\"\npath = \"demos/run.rs\"\n",
+			"demos/run.rs":         "mod support; fn main() {}",
+			"demos/support/mod.rs": exampleBody,
+		},
+		"explicit target": {"Cargo.toml": "[package]\nname = \"demo\"\n[[example]]\nname = \"demo\"\npath = \"demos/run.rs\"\n", "demos/run.rs": exampleBody + "fn main() {}\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files["src/lib.rs"] = exampleBody
+			root := repo(t, files)
+			runCode(t, 0, "check", "--min-nodes", "1", root)
+			runCode(t, 1, "check", "--examples", "--min-nodes", "1", root)
+		})
+	}
+}
+
+func TestCheckExampleFlow(t *testing.T) {
+	demo, _, _ := strings.Cut(featureService, "    async fn update")
+	_, helpers, _ := strings.Cut(featureService, "fn validate_create")
+	demo = strings.NewReplacer("Service", "Demo", "create", "demo", "update", "other", "store_write", "store_example").Replace(demo + "}\nfn validate_create" + helpers)
+	root := repo(t, map[string]string{
+		"api/src/generated/server.rs": featureAPI,
+		"svc/Cargo.toml":              "[package]\nname = \"svc\"\n",
+		"svc/src/lib.rs":              featureService,
+		"svc/examples/demo.rs":        demo,
+	})
+	for _, tc := range []struct {
+		flag string
+		want int
+	}{{"--examples=false", 2}, {"--examples", 3}} {
+		stdout, _ := runCode(t, 1, "check", "--format", "json", "--min-nodes", "10", tc.flag, root)
+		flows := flowCandidates(t, stdout)
+		if len(flows) != 1 || len(flows[0].Occurrences) != tc.want {
+			t.Errorf("%s: got %d flows, want one with %d entries", tc.flag, len(flows), tc.want)
+		}
+	}
+}

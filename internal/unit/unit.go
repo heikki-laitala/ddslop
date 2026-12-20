@@ -355,6 +355,9 @@ type Reach struct {
 	// (mod holder { mod held; } gives holder::held), but those under a
 	// #[cfg] or a #[path], whose files other rules place.
 	NestedModules []string
+	// NestedPaths holds explicit #[path] files in inline modules, relative
+	// to the enclosing file's module directory.
+	NestedPaths []string
 	// PathModules are the modules the file declares out of line in a
 	// file a #[path] attribute names, each name with those files (one per
 	// #[cfg]-gated declaration), as index.File.Modules names them (wire.rs

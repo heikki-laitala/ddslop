@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -42,9 +43,14 @@ func reachOf(root *sitter.Node, file syntax.Source) unit.Reach {
 			return false
 		}
 		if name := item.ChildByFieldName("name"); name != nil && item.Kind() == "mod_item" && item.ChildByFieldName("body") == nil &&
-			!cfg && !slices.ContainsFunc(attrs, func(a string) bool { return isCfgPath(a) || attrName(a) == "path" }) {
+			!cfg && !slices.ContainsFunc(attrs, isCfgPath) {
 			if scope, ok := inlineScope(item, file.Src); ok && len(scope) > 0 {
-				reach.NestedModules = append(reach.NestedModules, strings.Join(append(scope, name.Utf8Text(file.Src)), "::"))
+				id := name.Utf8Text(file.Src)
+				if entry := moduleEntry(id, attrs); entry != id {
+					reach.NestedPaths = append(reach.NestedPaths, path.Join(append(scope, entry)...))
+				} else {
+					reach.NestedModules = append(reach.NestedModules, strings.Join(append(scope, id), "::"))
+				}
 			}
 		}
 		if cfg || item.Kind() == "function_item" && slices.ContainsFunc(attrs, isTestAttr) {
