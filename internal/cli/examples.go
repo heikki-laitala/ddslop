@@ -51,8 +51,12 @@ func rustExamples(files []index.File, crates *codemap.Packages, tests bool) map[
 	for i := 0; i < len(production); i++ {
 		f := production[i]
 		dir := moduleDir(f.Path)
-		if filepath.Base(f.Path) == "build.rs" || isPlacedProductionRoot(f.Path) {
-			dir = filepath.Dir(f.Path)
+		// Cargo discovers src/bin/*.rs as crate roots even without [[bin]].
+		// A root's inline modules start beside the file, not under its stem.
+		parent := filepath.Dir(f.Path)
+		implicitBin := filepath.Base(parent) == "bin" && filepath.Base(filepath.Dir(parent)) == "src"
+		if implicitBin || filepath.Base(f.Path) == "build.rs" || isPlacedProductionRoot(f.Path) {
+			dir = parent
 		}
 		include := func(child string) {
 			if examples[child] {

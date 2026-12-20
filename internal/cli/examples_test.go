@@ -137,13 +137,21 @@ func TestCheckRustExampleFindingsExcludedFromHealth(t *testing.T) {
 }
 
 func TestCheckInlineExampleModule(t *testing.T) {
-	root := repo(t, map[string]string{
-		"Cargo.toml":         "[package]\nname = \"demo\"\n",
-		"src/lib.rs":         exampleBody + "\npub mod bridge { #[path = \"../../examples/shared.rs\"] pub mod shared; }",
-		"src/bridge/.keep":   "",
-		"examples/shared.rs": exampleBody,
-	})
-	requireRustProductionClone(t, root, "examples/shared.rs")
+	for _, tc := range []struct{ file, parent, relative string }{
+		{"src/lib.rs", "src/bridge/.keep", "../../examples/shared.rs"},
+		{"src/bin/tool.rs", "src/bin/bridge/.keep", "../../../examples/shared.rs"},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			files := map[string]string{
+				"Cargo.toml":         "[package]\nname = \"demo\"\n",
+				"src/lib.rs":         exampleBody,
+				tc.parent:            "",
+				"examples/shared.rs": exampleBody,
+			}
+			files[tc.file] += "\npub mod bridge { #[path = \"" + tc.relative + "\"] pub mod shared; }"
+			requireRustProductionClone(t, repo(t, files), "examples/shared.rs")
+		})
+	}
 }
 
 func TestCheckExampleOnly(t *testing.T) {
