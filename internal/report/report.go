@@ -237,6 +237,9 @@ type Findings struct {
 	Params     []pattern.ParamGroup
 	Drifts     []Drift
 	Cycles     []Cycle
+
+	// Exclude removes candidates before ranking and measuring health.
+	Exclude func(Candidate) bool
 }
 
 // Cycle is modules of a crate calling each other in a loop: the calls
@@ -357,6 +360,9 @@ func Build(languageOf func(file string) string, f Findings, summary Summary) Rep
 		candidates = append(candidates, cycleCandidate(languageOf(c.Sites[0].Unit.File), c))
 	}
 	candidates = slices.DeleteFunc(candidates, mostlyParameters)
+	if f.Exclude != nil {
+		candidates = slices.DeleteFunc(candidates, f.Exclude)
+	}
 	slices.SortStableFunc(candidates, func(a, b Candidate) int {
 		return cmp.Compare(b.Score.DuplicatedNodes, a.Score.DuplicatedNodes)
 	})

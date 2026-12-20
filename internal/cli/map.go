@@ -424,7 +424,7 @@ func packages(root string, files []index.File) *codemap.Packages {
 	var placed []string // the root files of targets manifests place
 	out := &codemap.Packages{Names: map[string]string{}, Libraries: flow.Libraries{
 		Roots: map[string]string{}, Packages: map[string]bool{}, Targets: map[string]string{},
-	}}
+	}, BinaryRoots: map[string]bool{}}
 	seen := map[string]bool{}
 	for _, f := range files {
 		if languageOf(f.Path) != "rust" {
@@ -438,6 +438,9 @@ func packages(root string, files []index.File) *codemap.Packages {
 				out.Libraries.Packages[filepath.ToSlash(dir)] = true
 				for _, target := range rust.TargetPaths(manifest) {
 					placed = append(placed, path.Join(filepath.ToSlash(dir), target))
+				}
+				for _, binary := range rust.BinaryPaths(manifest) {
+					out.BinaryRoots[path.Join(filepath.ToSlash(dir), binary)] = true
 				}
 				if lib := rust.LibPath(manifest); lib != "" && path.Clean(lib) != "src/lib.rs" {
 					out.Libraries.Roots[path.Join(filepath.ToSlash(dir), lib)] = filepath.ToSlash(dir)
