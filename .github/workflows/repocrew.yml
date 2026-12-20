@@ -58,7 +58,7 @@ permissions:
 
 jobs:
   factory:
-    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@517dbd56ac9f4880a34d239b246780f420ad427e # v1.10.3
+    uses: heikki-laitala/repocrew-action/.github/workflows/run.yml@73389f796b5ec9d226e85703910e7f41e2fb645e # v1.10.4
     with:
       strategy: factory
       debug: ${{ inputs.debug }}
