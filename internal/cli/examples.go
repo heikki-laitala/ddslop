@@ -16,7 +16,7 @@ import (
 func rustExamples(files []index.File, crates *codemap.Packages) map[string]bool {
 	isPlacedProductionRoot := func(file string) bool {
 		file = filepath.ToSlash(file)
-		return crates.Libraries.Roots[file] != "" || crates.BinaryRoots[file]
+		return crates.Libraries.Roots[file] != "" || crates.ProductionRoots[file]
 	}
 	examples := map[string]bool{}
 	var production []index.File
