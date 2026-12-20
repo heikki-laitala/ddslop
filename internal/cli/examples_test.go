@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -59,5 +60,42 @@ fn main() { used_by_example(); used_inside_library(); }
 	code, stdout, stderr := run("check", "--format", "json", "--examples", root)
 	if code != 1 || !strings.Contains(stdout, "ExampleOnly") {
 		t.Fatalf("with --examples: want example trait finding, got exit %d\n%s\n%s", code, stdout, stderr)
+	}
+}
+
+func TestCheckRustExamplePathModuleRemainsProduction(t *testing.T) {
+	root := repo(t, map[string]string{
+		"Cargo.toml":         strings.Replace(exampleManifest, "false", "true", 1),
+		"src/lib.rs":         "#[path = \"../examples/shared.rs\"]\npub mod shared;\n" + users,
+		"examples/shared.rs": orders,
+		"examples/demo.rs":   strings.ReplaceAll(orders, "load_order", "load_demo"),
+	})
+	for _, opts := range []struct {
+		flags []string
+		count int
+	}{
+		{nil, 2},
+		{[]string{"--examples"}, 3},
+	} {
+		args := append([]string{"check", "--format", "json", "--min-nodes", "20"}, opts.flags...)
+		stdout, _ := runCode(t, 1, append(args, root)...)
+		found := false
+		for _, c := range decode(t, stdout).Candidates {
+			if c.Kind != "renamed-clone" || len(c.Occurrences) != opts.count {
+				continue
+			}
+			var paths []string
+			for _, occurrence := range c.Occurrences {
+				paths = append(paths, occurrence.File)
+			}
+			found = slices.Contains(paths, "src/lib.rs") && slices.Contains(paths, "examples/shared.rs") &&
+				slices.Contains(paths, "examples/demo.rs") == (opts.count == 3)
+			if found {
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("with %v: want production clone with %d occurrences:\n%s", opts.flags, opts.count, stdout)
+		}
 	}
 }

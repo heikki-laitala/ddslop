@@ -2585,7 +2585,8 @@ Main flags of `check`:
 Rust example programs are excluded from clone and other candidate analysis
 by default. Their indexed names, calls and implementations still participate
 in resolution and reachability checks for production code. Libraries rooted
-under `examples/` via Cargo metadata remain eligible for findings.
+under `examples/` via Cargo metadata and modules reached from a library
+through `#[path]` remain eligible for findings.
 
 ### Exit codes
 

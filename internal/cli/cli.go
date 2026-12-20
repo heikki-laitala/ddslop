@@ -658,8 +658,12 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	defer func() { _ = db.Close() }()
 	threads := threadCount()
 	crates := packages(root, files)
+	var productionModules map[string]bool
+	if !opts.examples {
+		productionModules = libraryExampleModules(files, crates)
+	}
 	skipExample := func(file string) bool {
-		return !opts.examples && rustExample(file, crates.Libraries)
+		return !opts.examples && rustExample(file, crates.Libraries) && !productionModules[file]
 	}
 
 	summary := report.Summary{ParsedFiles: stats.Parsed, UnchangedFiles: stats.Unchanged}
@@ -787,6 +791,36 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		Cycles: dependencyCycles(cycleGraph(g, root, files, units, opts.tests), files, crates, tsModules(root, files), opts.tests),
 	}, summary)
 	return r, conventions, recordHealth(db, root, r.Summary.Health)
+}
+
+// libraryExampleModules finds files under examples/ that a library declares as modules.
+func libraryExampleModules(files []index.File, crates *codemap.Packages) map[string]bool {
+	byPath := map[string]index.File{}
+	var roots []string
+	hasExamples := false
+	for _, f := range files {
+		if languageOf(f.Path) != "rust" {
+			continue
+		}
+		byPath[f.Path] = f
+		hasExamples = hasExamples || rustExample(f.Path, crates.Libraries)
+		if _, rel := codemap.CratePath(f.Path, crates); rel == "lib.rs" {
+			roots = append(roots, f.Path)
+		}
+	}
+	if !hasExamples {
+		return nil
+	}
+	production := map[string]bool{}
+	for _, root := range roots {
+		walkLibraryModules(root, byPath, func(file index.File, _ []string, _ bool) bool {
+			if rustExample(file.Path, crates.Libraries) {
+				production[file.Path] = true
+			}
+			return true
+		})
+	}
+	return production
 }
 
 // rustExample identifies conventional Cargo examples relative to their package.
@@ -1289,13 +1323,6 @@ func libraryWords(root string, files []index.File, crates *codemap.Packages, int
 	for _, f := range files {
 		byPath[f.Path] = f
 	}
-	type module struct {
-		path      string
-		segments  []string // its module path
-		optional  bool
-		ancestors []string // the files of the modules it is inside
-		placed    bool     // loaded through #[path]
-	}
 	owner := map[string]*simplify.Library{}
 	for _, f := range files {
 		if _, rel := codemap.CratePath(f.Path, crates); rel != "lib.rs" || languageOf(f.Path) != "rust" || !internal(f.Path) {
@@ -1303,45 +1330,19 @@ func libraryWords(root string, files []index.File, crates *codemap.Packages, int
 		}
 		lib := &simplify.Library{Words: map[string]int{}, Optional: map[string]int{}, Declared: map[string]int{}, Exposed: map[string]bool{}}
 		tree := map[string][]index.File{} // by module path: #[cfg]-gated #[path]s may give one several
-		for queue := []module{{path: f.Path}}; len(queue) > 0; queue = queue[1:] {
-			m := queue[0]
-			file, ok := byPath[m.path]
-			if !ok || owner[m.path] != nil && owner[m.path] != lib || slices.Contains(m.ancestors, m.path) {
-				continue
+		walkLibraryModules(f.Path, byPath, func(file index.File, segments []string, optional bool) bool {
+			if owner[file.Path] != nil && owner[file.Path] != lib {
+				return false
 			}
-			// A file two #[path]s declare is in the tree under each name,
-			// with the modules inside it, but its words count once.
-			tree[strings.Join(m.segments, "::")] = append(tree[strings.Join(m.segments, "::")], file)
-			optional := m.optional || file.Decls.Reach.AllOptional
-			if owner[m.path] == nil {
-				owner[m.path] = lib
+			// A file can be declared under multiple module names, but its words count once.
+			name := strings.Join(segments, "::")
+			tree[name] = append(tree[name], file)
+			if owner[file.Path] == nil {
+				owner[file.Path] = lib
 				addLibraryWords(root, lib, file, crates.Libraries.PackageOf(file.Path), optional)
 			}
-			ancestors := append(slices.Clone(m.ancestors), m.path)
-			dir := moduleDir(file.Path)
-			if m.path == f.Path || m.placed {
-				// a crate root's modules, and a #[path] file's, sit beside it, whatever its name
-				dir = filepath.Dir(m.path)
-			}
-			for _, name := range file.Modules {
-				for _, path := range moduleFiles(file.Path, dir, name) {
-					for _, declared := range declaredNames(file, name) {
-						segments := append(slices.Clone(m.segments), declared)
-						queue = append(queue, module{path, segments, optional || slices.Contains(file.Decls.Reach.CfgModules, name), ancestors,
-							strings.HasSuffix(name, ".rs")})
-					}
-				}
-			}
-			// One declared inside inline modules sits under their names (mod
-			// holder { mod held; } is holder/held.rs).
-			for _, nested := range file.Decls.Reach.NestedModules {
-				parts := strings.Split(nested, "::")
-				inner := filepath.Join(append([]string{dir}, parts[:len(parts)-1]...)...)
-				for _, path := range moduleFiles(file.Path, inner, parts[len(parts)-1]) {
-					queue = append(queue, module{path, append(slices.Clone(m.segments), parts...), optional, ancestors, false})
-				}
-			}
-		}
+			return true
+		})
 		addGlobbed(lib.Exposed, tree)
 	}
 	packageLibs := map[string]*simplify.Library{} // Go package directory -> its library
@@ -1368,6 +1369,53 @@ func libraryWords(root string, files []index.File, crates *codemap.Packages, int
 		}
 	}
 	return func(file string) *simplify.Library { return owner[file] }
+}
+
+// walkLibraryModules follows the library's module declarations, including #[path].
+func walkLibraryModules(root string, byPath map[string]index.File, visit func(index.File, []string, bool) bool) {
+	type module struct {
+		path      string
+		segments  []string // its module path
+		optional  bool
+		ancestors []string // the files of the modules it is inside
+		placed    bool     // loaded through #[path]
+	}
+
+	for queue := []module{{path: root}}; len(queue) > 0; queue = queue[1:] {
+		m := queue[0]
+		file, ok := byPath[m.path]
+		if !ok || slices.Contains(m.ancestors, m.path) {
+			continue
+		}
+		optional := m.optional || file.Decls.Reach.AllOptional
+		if !visit(file, m.segments, optional) {
+			continue
+		}
+		ancestors := append(slices.Clone(m.ancestors), m.path)
+		dir := moduleDir(file.Path)
+		if m.path == root || m.placed {
+			// a crate root's modules, and a #[path] file's, sit beside it, whatever its name
+			dir = filepath.Dir(m.path)
+		}
+		for _, name := range file.Modules {
+			for _, path := range moduleFiles(file.Path, dir, name) {
+				for _, declared := range declaredNames(file, name) {
+					segments := append(slices.Clone(m.segments), declared)
+					queue = append(queue, module{path, segments, optional || slices.Contains(file.Decls.Reach.CfgModules, name), ancestors,
+						strings.HasSuffix(name, ".rs")})
+				}
+			}
+		}
+		// One declared inside inline modules sits under their names (mod
+		// holder { mod held; } is holder/held.rs).
+		for _, nested := range file.Decls.Reach.NestedModules {
+			parts := strings.Split(nested, "::")
+			inner := filepath.Join(append([]string{dir}, parts[:len(parts)-1]...)...)
+			for _, path := range moduleFiles(file.Path, inner, parts[len(parts)-1]) {
+				queue = append(queue, module{path, append(slices.Clone(m.segments), parts...), optional, ancestors, false})
+			}
+		}
+	}
 }
 
 func newLibrary() *simplify.Library {
