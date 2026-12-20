@@ -341,7 +341,7 @@ line's string literals.
 | --- | --- | --- |
 | `--format` | text on a terminal, else JSON | `text`, `json`, `compact` or `sarif` |
 | `--top N` | 0 (all) | show up to N candidates in rank order |
-| `--path PATH` | off | report only candidates touching this file or directory |
+| `--path PATH` | off | report only candidates touching this file or directory (a missing path exits with code 2) |
 | `--diff REF` | off | report only candidates touching lines changed since `REF` |
 | `--baseline FILE` | off | skip candidates recorded in `FILE` |
 | `--tests` | off | include all test code (without it, only copied test helpers are reported) |
