@@ -979,9 +979,11 @@ duplication, and are dropped below a threshold.
   same-shaped one-line delegations had 12.7-19.8. The rule dropped 41
   candidates there and kept all 12 audited real targets.
 - Rust files under a package's `examples/` directory are skipped for
-  findings by default. They remain indexed and supply references and trait
-  implementations for production analysis. Use `--examples` to report
-  findings there. Test inclusion is controlled separately by `--tests`.
+  findings by default. Libraries placed there by a Cargo manifest and
+  their modules remain eligible for findings. Examples remain indexed
+  and supply references and trait implementations for production
+  analysis. Use `--examples` to report example findings and `--tests`
+  to include test code independently.
 - Test code is skipped by default and counted in the summary (`test_units`);
   `--tests` includes it. In Rust, test code is a function with a test
   attribute (`#[test]`, `#[tokio::test]`, `#[rstest]`, `#[test_case]`), a

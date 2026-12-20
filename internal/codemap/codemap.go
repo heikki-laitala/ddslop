@@ -134,10 +134,14 @@ func packageOf(file string, crates *Packages) (string, bool) {
 
 // IsExample reports whether a Rust file is under its Cargo package's
 // conventional examples directory, or the scan root's examples directory
-// when no manifest identifies the package.
+// when no manifest identifies the package. A moved library and its
+// modules retain their production classification.
 func (p *Packages) IsExample(file string) bool {
 	file = filepath.ToSlash(file)
 	if !strings.HasSuffix(file, ".rs") {
+		return false
+	}
+	if _, _, _, library := p.libraries().Locate(file); library {
 		return false
 	}
 	if dir, ok := packageOf(file, p); ok && dir != "." {

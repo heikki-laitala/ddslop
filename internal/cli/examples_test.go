@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -8,16 +9,23 @@ import (
 )
 
 func TestCheckRustExampleOptIn(t *testing.T) {
-	const program = "fn main() { let value = 42; println!(\"{}\", value); }\n"
+	program := "fn main() { let mut value = 42; " +
+		strings.Repeat("value = (value * 3 + 1) % 97; ", 8) + "println!(\"{}\", value); }\n"
 	root := repo(t, map[string]string{
 		"nested/Cargo.toml":              "[package]\nname = \"sample\"\npublish = false\n",
 		"nested/examples/first.rs":       program,
 		"nested/examples/second/main.rs": program,
 		"nested/src/examples/first.rs":   program,
 		"nested/src/examples/second.rs":  program,
+		"nested/tests/first.rs":          "#[test]\n" + program,
+		"nested/tests/second.rs":         "#[test]\n" + program,
+		"moved/Cargo.toml": "[package]\nname = \"moved\"\nautoexamples = false\n" +
+			"[lib]\npath = \"examples/lib.rs\"\n",
+		"moved/examples/lib.rs":   "mod child;\n" + program,
+		"moved/examples/child.rs": program,
 	})
-	for _, flags := range [][]string{nil, {"--tests"}, {"--examples"}} {
-		args := append([]string{"check", "--format", "json", "--min-nodes", "1"}, flags...)
+	for _, flags := range [][]string{nil, {"--tests"}, {"--examples"}, {"--tests", "--examples"}} {
+		args := append([]string{"check", "--format", "json"}, flags...)
 		stdout, _ := runCode(t, 1, append(args, root)...)
 		r := decodeJSON[report.Report](t, stdout)
 		paths := map[string]bool{}
@@ -28,11 +36,19 @@ func TestCheckRustExampleOptIn(t *testing.T) {
 				}
 			}
 		}
-		wantExamples := len(flags) > 0 && flags[0] == "--examples"
-		if paths["nested/examples/first.rs"] != wantExamples ||
-			paths["nested/examples/second/main.rs"] != wantExamples ||
-			!paths["nested/src/examples/first.rs"] || !paths["nested/src/examples/second.rs"] {
-			t.Errorf("flags %v: exact clone paths = %v", flags, paths)
+		for file, want := range map[string]bool{
+			"nested/examples/first.rs":       slices.Contains(flags, "--examples"),
+			"nested/examples/second/main.rs": slices.Contains(flags, "--examples"),
+			"nested/tests/first.rs":          slices.Contains(flags, "--tests"),
+			"nested/tests/second.rs":         slices.Contains(flags, "--tests"),
+			"nested/src/examples/first.rs":   true,
+			"nested/src/examples/second.rs":  true,
+			"moved/examples/lib.rs":          true,
+			"moved/examples/child.rs":        true,
+		} {
+			if paths[file] != want {
+				t.Errorf("flags %v: exact clone occurrence in %s = %t, want %t", flags, file, paths[file], want)
+			}
 		}
 	}
 }
