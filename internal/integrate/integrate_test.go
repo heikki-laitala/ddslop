@@ -50,6 +50,11 @@ func TestInstalledGuidanceReadsTheMapBeforeAFeature(t *testing.T) {
 			t.Errorf("skill lacks %q", want)
 		}
 	}
+	_, explain, _ := strings.Cut(skill, "`ddslop explain --format json <id> .`")
+	explain, _, _ = strings.Cut(explain, "## Reading the output")
+	if !strings.Contains(explain, "same analysis, diff and baseline flags") {
+		t.Errorf("explain guidance must identify which check flags to reuse: %s", explain)
+	}
 	if !strings.Contains(description, "before starting a feature") {
 		t.Errorf("skill description does not say to use it before starting a feature:\n%s", description)
 	}

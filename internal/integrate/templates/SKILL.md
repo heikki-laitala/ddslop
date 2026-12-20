@@ -140,7 +140,7 @@ consider extending it. `--min-similarity` (default 0.7) and `--limit`
 
 `ddslop explain --format json <id> .` returns one candidate with the code
 of its occurrences, so you can read the copies without opening each file.
-Pass the same flags as the check that listed it.
+Use the same analysis, diff and baseline flags as the check that listed it.
 
 ## Reading the output
 
