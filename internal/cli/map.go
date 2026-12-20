@@ -481,6 +481,9 @@ func classifyExampleTargets(files []index.File, examples, production []string) m
 			roots = examples
 		}
 		var queue []module
+		// A file used as both a root and a module can resolve children
+		// from different directories.
+		seen := map[module]bool{}
 		for _, root := range roots {
 			queue = append(queue, module{root, filepath.Dir(root)})
 		}
@@ -488,9 +491,10 @@ func classifyExampleTargets(files []index.File, examples, production []string) m
 			m := queue[0]
 			queue = queue[1:]
 			file, ok := byPath[m.file]
-			if known, seen := kinds[filepath.ToSlash(m.file)]; !ok || seen && known == example {
+			if !ok || seen[m] {
 				continue
 			}
+			seen[m] = true
 			kinds[filepath.ToSlash(m.file)] = example
 			for _, name := range file.Modules {
 				for _, child := range moduleFiles(m.file, m.dir, name) {

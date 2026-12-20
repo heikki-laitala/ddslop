@@ -32,10 +32,13 @@ func TestCheckRustExampleOptIn(t *testing.T) {
 		"mixed/examples/second/main.rs":  program,
 		"tool/Cargo.toml": "[package]\nname = \"tool\"\nautoexamples = false\n" +
 			"[[bin]]\nname = \"tool\"\npath = \"examples/tool.rs\"\n" +
-			"[[example]]\nname = \"placed\"\npath = \"demos/placed.rs\"\n",
-		"tool/examples/tool.rs":    "mod support;\n" + program,
-		"tool/examples/support.rs": program,
-		"tool/demos/placed.rs":     program,
+			"[[example]]\nname = \"placed\"\npath = \"demos/placed.rs\"\n" +
+			"[lib]\npath = \"examples/lib.rs\"\n",
+		"tool/examples/lib.rs":          "mod tool;\n" + program,
+		"tool/examples/tool/support.rs": program,
+		"tool/examples/tool.rs":         "mod support;\n" + program,
+		"tool/examples/support.rs":      program,
+		"tool/demos/placed.rs":          program,
 	})
 	for _, flags := range [][]string{nil, {"--tests"}, {"--examples"}, {"--tests", "--examples"}} {
 		args := append([]string{"check", "--format", "json"}, flags...)
@@ -65,6 +68,7 @@ func TestCheckRustExampleOptIn(t *testing.T) {
 			"mixed/examples/second/main.rs":  slices.Contains(flags, "--examples"),
 			"tool/examples/tool.rs":          true,
 			"tool/examples/support.rs":       true,
+			"tool/examples/tool/support.rs":  true,
 			"tool/demos/placed.rs":           slices.Contains(flags, "--examples"),
 		} {
 			if paths[file] != want {
