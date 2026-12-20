@@ -30,10 +30,15 @@ forward their arguments, and traits with a single implementation.
 ## How to run it
 
 ```sh
-ddslop check --format json .
+ddslop check --format json --top 10 .
 ```
 
-reports all duplication in the repository. Exit codes: 0 nothing found, 1
+shows the ten highest-ranked candidates. The summary counts all
+candidates after filtering. Use `--path <file-or-directory>` to focus on
+candidates touching that path, or `--format compact` for one line per
+candidate. Omit `--top` to list every candidate.
+
+Exit codes: 0 nothing found, 1
 candidates found, 2 error. The first run
 builds `.ddslop/index.db`; later runs only parse changed files. Generated
 files are skipped, and so is test code apart from helpers (fixtures,
@@ -110,14 +115,15 @@ Only calls that name their target count (`f()`, `Type::f()`,
 ## Checking your change
 
 ```sh
-ddslop check --format json --diff HEAD .         # uncommitted work
-ddslop check --format json --diff origin/main .  # a whole branch
+ddslop check --format json --top 10 --diff HEAD .         # uncommitted work
+ddslop check --format json --top 10 --diff origin/main .  # a whole branch
 ```
 
 `--diff <ref>` still compares against the whole repository, but only
 reports candidates touching lines changed since `<ref>`. Occurrences with
 `"changed": true` are the copies your change added or edited; usually the
-fix is to replace them with a call to an unchanged occurrence.
+fix is to replace them with a call to an unchanged occurrence. Omit
+`--top` when you need to verify all candidates.
 
 ## Finding existing code
 
@@ -133,7 +139,8 @@ consider extending it. `--min-similarity` (default 0.7) and `--limit`
 
 `ddslop explain --format json <id> .` returns one candidate with the code
 of its occurrences, so you can read the copies without opening each file.
-Pass the same flags as the check that listed it.
+Pass the same analysis and filter flags as the check that listed it.
+`--top` only affects the listing.
 
 ## Reading the output
 

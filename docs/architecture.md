@@ -2406,14 +2406,25 @@ sequenceDiagram
 
 ## Output
 
-Four formats, chosen with `--format`:
+Four supported formats, chosen with `--format`:
 
 | Format | For | Notes |
 | --- | --- | --- |
 | `text` | humans in a terminal | default when stdout is a terminal; `file:line` per occurrence, like a linter |
 | `json` | coding agents, scripts | default when stdout is not a terminal; full candidate detail |
-| `md` | pasting into prompts and PR comments | compact, one section per candidate |
+| `compact` | scanning a ranked list | one line per candidate with ID, kind, score, copy count and files |
 | `sarif` | GitHub code scanning and other CI viewers | SARIF 2.1.0; candidates show as annotations on the PR diff |
+
+Path filtering selects candidates with an occurrence in the given file
+or directory, including occurrences in pipeline steps. It composes with
+baseline and diff filtering and keeps the complete candidate. `--top`
+limits the ranked output after filtering. The summary's candidate count
+and the exit status use the full filtered list, and repository health
+uses the whole analysis.
+
+The file counts describe index work and analysis separately.
+`parsed_files + unchanged_files` equals `files + generated_files` because
+the index tracks generated files even though analysis skips them.
 
 Every JSON candidate is self-contained:
 
@@ -2568,7 +2579,9 @@ Main flags of `check`:
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--diff <ref>` | off | only report candidates involving code changed since `<ref>` |
-| `--format` | `text` / `json` | `text`, `json`, `sarif` (`md` planned) |
+| `--top N` | 0 (all) | show up to N candidates after filtering |
+| `--path PATH` | off | only report candidates touching a file or directory under the analysis root |
+| `--format` | `text` / `json` | `text`, `json`, `compact`, `sarif` |
 | `--min-similarity` | `0.8` | drop near misses below this similarity |
 | `--min-block-nodes` | `100` | drop copied blocks smaller than this (never below `--min-nodes`) |
 | `--min-near-nodes` | `150` | drop near misses of functions smaller than this (never below `--min-nodes`) |
@@ -2741,7 +2754,7 @@ across commits. Output for a large Rust codebase validates against the
 official schema.
 
 For agents, the skill runs the same command with `--format json` (for
-example `ddslop check --diff HEAD --format json`), feeding candidates
+example `ddslop check --diff HEAD --format json --top 10`), feeding candidates
 straight back into the coding loop.
 
 ## Dependencies
