@@ -80,7 +80,8 @@ pipeline, structs with the same fields, constants declared twice or
 written inline, unused public functions of unpublished crates, wrappers
 that only forward their parameters, and traits with a single
 implementation. Generated files are skipped, and so is test code unless
---tests is given. Extracted functions are kept in an index at
+--tests is given. Rust example findings require --examples. Extracted
+functions are kept in an index at
 <path>/.ddslop/index.db so unchanged files are not parsed again. Files
 are parsed on half the CPU cores; set DDSLOP_INDEX_THREADS to change
 that.
@@ -298,6 +299,7 @@ func analysisFlags(fs *flag.FlagSet) func(root string) (options, error) {
 	minBlockNodes := fs.Int("min-block-nodes", 100, "ignore copied blocks inside functions with fewer syntax nodes than this (never below --min-nodes)")
 	minNearNodes := fs.Int("min-near-nodes", 150, "ignore near-miss copies of functions with fewer syntax nodes than this (never below --min-nodes)")
 	tests := fs.Bool("tests", false, "include test functions, test modules and test files")
+	examples := fs.Bool("examples", false, "include Rust example programs in findings")
 	minSim := fs.Float64("min-similarity", 0.8, "report near-miss copies at least this similar, above 0 and at most 1")
 	return func(root string) (options, error) {
 		cfg, err := config.Load(root)
@@ -317,7 +319,7 @@ func analysisFlags(fs *flag.FlagSet) func(root string) (options, error) {
 		configured(given, "min-block-nodes", cfg.MinBlockNodes, minBlockNodes)
 		configured(given, "min-near-nodes", cfg.MinNearNodes, minNearNodes)
 		configured(given, "tests", cfg.Tests, tests)
-		return options{minNodes: *minNodes, minBlockNodes: *minBlockNodes, minNearNodes: *minNearNodes, minSim: *minSim, tests: *tests}, nil
+		return options{minNodes: *minNodes, minBlockNodes: *minBlockNodes, minNearNodes: *minNearNodes, minSim: *minSim, tests: *tests, examples: *examples}, nil
 	}
 }
 
@@ -618,7 +620,7 @@ const baselineFile = ".ddslop-baseline.json"
 type options struct {
 	minNodes, minBlockNodes, minNearNodes int
 	minSim                                float64
-	tests                                 bool
+	tests, examples                       bool
 }
 
 // includedFiles lists the files under root with one of the extensions
@@ -700,6 +702,11 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	}
 	defer func() { _ = db.Close() }()
 	threads := threadCount()
+	crates := packages(root, files)
+	var examples map[string]bool
+	if !opts.examples {
+		examples = rustExamples(files, crates.Libraries)
+	}
 
 	summary := report.Summary{ParsedFiles: stats.Parsed, UnchangedFiles: stats.Unchanged}
 	var units []unit.Unit
@@ -715,21 +722,23 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 			continue
 		}
 		summary.Files++
-		for _, u := range f.Units {
-			switch {
-			case u.Test && !opts.tests && isHelper(u):
-				helpers = append(helpers, u)
-			case u.Test && !opts.tests:
-				summary.TestUnits++
-			case u.Ignored:
-				summary.Ignored++
-			default:
-				units = append(units, u)
+		if !examples[f.Path] {
+			for _, u := range f.Units {
+				switch {
+				case u.Test && !opts.tests && isHelper(u):
+					helpers = append(helpers, u)
+				case u.Test && !opts.tests:
+					summary.TestUnits++
+				case u.Ignored:
+					summary.Ignored++
+				default:
+					units = append(units, u)
+				}
 			}
+			structs = appendAnalysed(structs, f.Decls.Structs, opts.tests, &summary, func(s unit.Struct) (bool, bool) { return s.Test, s.Ignored })
+			consts = appendAnalysed(consts, f.Decls.Consts, opts.tests, &summary, func(c unit.Const) (bool, bool) { return c.Test, c.Ignored })
+			enums = appendAnalysed(enums, f.Decls.Enums, opts.tests, &summary, func(e unit.Enum) (bool, bool) { return e.Test, e.Ignored })
 		}
-		structs = appendAnalysed(structs, f.Decls.Structs, opts.tests, &summary, func(s unit.Struct) (bool, bool) { return s.Test, s.Ignored })
-		consts = appendAnalysed(consts, f.Decls.Consts, opts.tests, &summary, func(c unit.Const) (bool, bool) { return c.Test, c.Ignored })
-		enums = appendAnalysed(enums, f.Decls.Enums, opts.tests, &summary, func(e unit.Enum) (bool, bool) { return e.Test, e.Ignored })
 		d := traitDecls[languageOf(f.Path)]
 		d.Traits = append(d.Traits, f.Decls.Traits...)
 		d.Impls = append(d.Impls, f.Decls.Impls...)
@@ -781,7 +790,6 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		FrequentDuplicated: frequentBlockDuplicated,
 	}, reported)
 	g, traits := callGraph(root, files)
-	crates := packages(root, files)
 	internal := internalCrates(root, files, crates)
 	flows := parallelFlows(g, traits, opts.minNodes)
 	found, conventions := drifts(units, crates, judged)
@@ -812,6 +820,9 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		Drifts: found,
 		Cycles: dependencyCycles(cycleGraph(g, root, files, units, opts.tests), files, crates, tsModules(root, files), opts.tests),
 	}, summary)
+	if len(examples) != 0 {
+		r = withoutExampleFindings(r, examples)
+	}
 	return r, conventions, recordHealth(db, root, r.Summary.Health)
 }
 

@@ -1,0 +1,92 @@
+package cli
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/heikki-laitala/ddslop/internal/report"
+)
+
+const exampleBody = `pub fn prepare() -> u32 {
+    let mut total = 0;
+    for n in 1..10 {
+        total += n * n;
+    }
+    total
+}
+`
+
+func TestCheckRustExamplesOptIn(t *testing.T) {
+	root := repo(t, map[string]string{
+		"crates/demo/Cargo.toml":              "[package]\nname = \"demo\"\n",
+		"crates/demo/examples/first.rs":       exampleBody,
+		"crates/demo/examples/second/main.rs": exampleBody,
+	})
+	for _, flag := range []string{"--examples", "--examples=false", "--tests", ""} {
+		args := []string{"check", "--format", "json", "--min-nodes", "1"}
+		if flag != "" {
+			args = append(args, flag)
+		}
+		code, stdout, stderr := run(append(args, root)...)
+		want := 0
+		if flag == "--examples" {
+			want = 1
+		}
+		if code != want {
+			t.Errorf("%q: exit = %d, want %d\n%s%s", flag, code, want, stdout, stderr)
+		}
+	}
+}
+
+func TestCheckKeepsRustExampleEvidence(t *testing.T) {
+	production := strings.Replace(directoryStore, "trait DirectoryStore", "pub trait DirectoryStore", 1)
+	for name, example := range map[string]string{
+		"use":            "fn main() { demo::prepare(); }",
+		"implementation": "struct Fake; impl demo::DirectoryStore for Fake { fn put(&mut self, _: String) {} }",
+		"ambiguity":      "trait DirectoryStore { fn get(&self); }",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := repo(t, map[string]string{
+				"Cargo.toml":       "[package]\nname = \"demo\"\npublish = false\n",
+				"src/lib.rs":       production + "\npub fn prepare() {}\n",
+				"examples/demo.rs": example,
+			})
+			code, stdout, stderr := run("check", "--format", "json", root)
+			if code == 2 {
+				t.Fatal(stderr)
+			}
+			var r report.Report
+			decodeInto(t, stdout, &r)
+			for _, c := range r.Candidates {
+				switch {
+				case name == "use" && c.Occurrences[0].Name == "prepare":
+					t.Errorf("example call must protect prepare: %+v", c)
+				case name != "use" && c.Kind == "single-impl-trait":
+					t.Errorf("example declarations must protect DirectoryStore: %+v", c)
+				}
+			}
+		})
+	}
+}
+
+func TestCheckKeepsBuildScriptModulesUnderExamples(t *testing.T) {
+	root := repo(t, map[string]string{
+		"Cargo.toml":              "[package]\nname = \"demo\"\n",
+		"build.rs":                "#[path = \"examples/support/mod.rs\"] mod support;\nfn main() { support::prepare(); }",
+		"examples/support/mod.rs": exampleBody,
+		"examples/demo.rs":        exampleBody,
+		"src/lib.rs":              exampleBody,
+	})
+	code, stdout, stderr := run("check", "--format", "json", "--min-nodes", "1", root)
+	if code != 1 {
+		t.Fatalf("exit = %d, want a production clone\n%s%s", code, stdout, stderr)
+	}
+	var r report.Report
+	decodeInto(t, stdout, &r)
+	for _, c := range r.Candidates {
+		if len(c.Occurrences) == 2 && c.Occurrences[0].File == "examples/support/mod.rs" && c.Occurrences[1].File == "src/lib.rs" {
+			return
+		}
+	}
+	t.Errorf("expected a clone of the build script module and the library only\n%s", stdout)
+}

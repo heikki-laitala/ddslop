@@ -213,6 +213,8 @@ copied between test files (unless `--tests`), small functions, copies
 that share only a shape, public API of published crates and anything the
 compiler already reports are left out. Every threshold was measured on
 real codebases ([docs/architecture.md](docs/architecture.md)).
+Rust example programs are skipped by default. Use `--examples` to check
+them. Their uses of production code still count.
 
 ## Know the codebase before writing
 
@@ -345,6 +347,7 @@ line's string literals.
 | `--diff REF` | off | report only candidates touching lines changed since `REF` |
 | `--baseline FILE` | off | skip candidates recorded in `FILE` |
 | `--tests` | off | include all test code (without it, only copied test helpers are reported) |
+| `--examples` | off | report findings in Rust example programs |
 | `--min-nodes` | 50 | smallest function, in syntax nodes |
 | `--min-similarity` | 0.8 | threshold for near misses |
 
