@@ -1407,6 +1407,10 @@ type Step struct {
 // Slice follows calls from entry, breadth first, up to maxDepth, visiting
 // each unit once and skipping test code.
 func (g *Graph) Slice(entry, maxDepth int) []Step {
+	return g.slice(entry, maxDepth, nil)
+}
+
+func (g *Graph) slice(entry, maxDepth int, skip func(unit.Unit) bool) []Step {
 	steps := []Step{{Unit: entry, Depth: 0, Caller: -1}}
 	seen := map[int]bool{entry: true}
 	for i := 0; i < len(steps); i++ {
@@ -1415,7 +1419,7 @@ func (g *Graph) Slice(entry, maxDepth int) []Step {
 			continue
 		}
 		for _, c := range g.Callees[s.Unit] {
-			if seen[c] || g.Units[c].Test {
+			if seen[c] || g.Units[c].Test || (skip != nil && skip(g.Units[c])) {
 				continue
 			}
 			seen[c] = true
@@ -1427,12 +1431,13 @@ func (g *Graph) Slice(entry, maxDepth int) []Step {
 
 // ParallelOptions control how feature slices are compared.
 type ParallelOptions struct {
-	Depth          int     // slice depth from each entry point
-	MinNodes       int     // steps smaller than this are ignored
-	MinSteps       int     // least number of aligned steps for a parallel flow
-	MinCover       float64 // least share of the features' own code aligned
-	MinStepSim     float64 // least similarity of two aligned steps
-	SharedFraction float64 // steps reached by more than this share of entries (and more than 2) are shared infrastructure
+	Skip           func(unit.Unit) bool // omit these entries and steps after resolving calls
+	Depth          int                  // slice depth from each entry point
+	MinNodes       int                  // steps smaller than this are ignored
+	MinSteps       int                  // least number of aligned steps for a parallel flow
+	MinCover       float64              // least share of the features' own code aligned
+	MinStepSim     float64              // least similarity of two aligned steps
+	SharedFraction float64              // steps reached by more than this share of entries (and more than 2) are shared infrastructure
 }
 
 // ParallelFlow is a family of features that run the same pipeline through
@@ -1465,10 +1470,13 @@ type AlignedStep struct {
 // matched steps covering at least MinCover of its own code is a parallel
 // pair, and parallel pairs are grouped into families around anchors.
 func (g *Graph) Parallel(entries []int, opts ParallelOptions) []ParallelFlow {
+	if opts.Skip != nil {
+		entries = slices.DeleteFunc(slices.Clone(entries), func(i int) bool { return opts.Skip(g.Units[i]) })
+	}
 	sliceOf := make([][]int, len(entries))
 	reach := map[int]int{}
 	for i, e := range entries {
-		for _, s := range g.Slice(e, opts.Depth) {
+		for _, s := range g.slice(e, opts.Depth, opts.Skip) {
 			sliceOf[i] = append(sliceOf[i], s.Unit)
 			reach[s.Unit]++
 		}

@@ -978,6 +978,10 @@ duplication, and are dropped below a threshold.
   `Display` impls, match tables mapping variants to different strings, and
   same-shaped one-line delegations had 12.7-19.8. The rule dropped 41
   candidates there and kept all 12 audited real targets.
+- Rust example files under a package's `examples/` directory stay indexed.
+  They contribute name uses, type and trait declarations, implementations,
+  and call-resolution evidence. By default they are excluded as finding
+  sites. `--examples` includes them independently of `--tests`.
 - Test code is skipped by default and counted in the summary (`test_units`);
   `--tests` includes it. In Rust, test code is a function with a test
   attribute (`#[test]`, `#[tokio::test]`, `#[rstest]`, `#[test_case]`), a
@@ -2574,6 +2578,7 @@ Main flags of `check`:
 | `--min-near-nodes` | `150` | drop near misses of functions smaller than this (never below `--min-nodes`) |
 | `--min-nodes` | `50` | drop fragments with fewer syntax nodes than this (about 6–8 lines; to be tuned) |
 | `--tests` | off | include test code, which is skipped by default |
+| `--examples` | off | include Rust example programs in findings |
 | `--fail-over` | off | exit 1 only when the duplication percentage (see health) is above this, instead of on any candidate |
 | `--fail-on` | `0` | exit 1 if any candidate scores above this; `never` to only report |
 | `--baseline` | off | ignore findings already recorded in this file (`ddslop baseline` writes `.ddslop-baseline.json`) |
