@@ -20,6 +20,7 @@ func (s Syntax) Reach() unit.Reach { return reachOf(s.root, s.file) }
 // reachOf finds how far a file's words reach (see unit.Reach).
 func reachOf(root *sitter.Node, file syntax.Source) unit.Reach {
 	reach := unit.Reach{AllOptional: file.Test || underCfg(root, file.Src)}
+	collectModules(&reach, root, file.Src, "", false)
 	addExported(root, file.Src, &reach)
 	if !reach.AllOptional {
 		reach.Optional = map[string]int{}
@@ -43,14 +44,9 @@ func reachOf(root *sitter.Node, file syntax.Source) unit.Reach {
 			return false
 		}
 		if name := item.ChildByFieldName("name"); name != nil && item.Kind() == "mod_item" && item.ChildByFieldName("body") == nil &&
-			!cfg && !slices.ContainsFunc(attrs, isCfgPath) {
+			!cfg && !slices.ContainsFunc(attrs, func(a string) bool { return isCfgPath(a) || attrName(a) == "path" }) {
 			if scope, ok := inlineScope(item, file.Src); ok && len(scope) > 0 {
-				id := name.Utf8Text(file.Src)
-				if entry := moduleEntry(id, attrs); entry != id {
-					reach.NestedPaths = append(reach.NestedPaths, path.Join(append(scope, entry)...))
-				} else {
-					reach.NestedModules = append(reach.NestedModules, strings.Join(append(scope, id), "::"))
-				}
+				reach.NestedModules = append(reach.NestedModules, strings.Join(append(scope, name.Utf8Text(file.Src)), "::"))
 			}
 		}
 		if cfg || item.Kind() == "function_item" && slices.ContainsFunc(attrs, isTestAttr) {
@@ -60,6 +56,29 @@ func reachOf(root *sitter.Node, file syntax.Source) unit.Reach {
 		return true
 	})
 	return reach
+}
+
+// collectModules follows module declarations independently of word reach.
+// A platform gate makes references optional but still describes production
+// code. Only test gates should depend on the caller's test setting.
+func collectModules(reach *unit.Reach, root *sitter.Node, src []byte, dir string, test bool) {
+	eachItem(root, src, func(item *sitter.Node, attrs []string) bool {
+		if item.Kind() != "mod_item" {
+			return false
+		}
+		name := item.ChildByFieldName("name")
+		if name == nil {
+			return false
+		}
+		entry := moduleEntry(name.Utf8Text(src), attrs)
+		testOnly := test || slices.ContainsFunc(attrs, isCfgTest)
+		if body := item.ChildByFieldName("body"); body != nil {
+			collectModules(reach, body, src, path.Join(dir, entry), testOnly)
+		} else {
+			reach.ModuleDeps = append(reach.ModuleDeps, unit.ModuleDep{Dir: dir, Entry: entry, Test: testOnly})
+		}
+		return false
+	})
 }
 
 // globs returns the paths of the modules a use declaration re-exports

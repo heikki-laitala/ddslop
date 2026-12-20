@@ -58,25 +58,21 @@ func rustExamples(files []index.File, crates *codemap.Packages, tests bool) map[
 		if implicitBin || filepath.Base(f.Path) == "build.rs" || isPlacedProductionRoot(f.Path) {
 			dir = parent
 		}
-		include := func(child string) {
-			if examples[child] {
-				delete(examples, child)
-				production = append(production, byPath[child])
+		for _, dep := range f.Decls.Reach.ModuleDeps {
+			if dep.Test && !tests {
+				continue
 			}
-		}
-		for _, name := range f.Modules {
-			for _, child := range moduleFiles(f.Path, dir, name) {
-				include(child)
+			inner := filepath.Join(dir, dep.Dir)
+			children := moduleFiles(f.Path, inner, dep.Entry)
+			if dep.Dir != "" && strings.HasSuffix(dep.Entry, ".rs") {
+				// Within an inline module, #[path] is relative to that module.
+				children = []string{filepath.Join(inner, dep.Entry)}
 			}
-		}
-		for _, nested := range f.Decls.Reach.NestedPaths {
-			include(filepath.Join(dir, nested))
-		}
-		for _, nested := range f.Decls.Reach.NestedModules {
-			parts := strings.Split(nested, "::")
-			inner := filepath.Join(append([]string{dir}, parts[:len(parts)-1]...)...)
-			for _, child := range moduleFiles(f.Path, inner, parts[len(parts)-1]) {
-				include(child)
+			for _, child := range children {
+				if examples[child] {
+					delete(examples, child)
+					production = append(production, byPath[child])
+				}
 			}
 		}
 	}
