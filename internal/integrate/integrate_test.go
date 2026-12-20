@@ -43,6 +43,7 @@ func TestInstalledGuidanceReadsTheMapBeforeAFeature(t *testing.T) {
 		t.Fatalf("skill has no front matter:\n%s", skill[:min(300, len(skill))])
 	}
 	for _, want := range []string{"## Before you write", "ddslop map --format json .", "hints, not errors",
+		"ddslop check --format json --top 10 .",
 		"ddslop map --format json --crate <name> .", "- `features`: ", "extract the pipeline",
 		"- `idioms`: ", "- `convention-drift` (`follow-convention`"} {
 		if !strings.Contains(skill, want) {
@@ -52,8 +53,9 @@ func TestInstalledGuidanceReadsTheMapBeforeAFeature(t *testing.T) {
 	if !strings.Contains(description, "before starting a feature") {
 		t.Errorf("skill description does not say to use it before starting a feature:\n%s", description)
 	}
-	if section := read(t, root, "CLAUDE.md"); !strings.Contains(section, "Before starting a feature, run `ddslop map") {
-		t.Errorf("CLAUDE.md section does not say to run map before a feature:\n%s", section)
+	if section := read(t, root, "CLAUDE.md"); !strings.Contains(section, "Before starting a feature, run `ddslop map") ||
+		!strings.Contains(section, "ddslop check --format json --top 10 .") {
+		t.Errorf("CLAUDE.md section lacks map or top guidance:\n%s", section)
 	}
 }
 

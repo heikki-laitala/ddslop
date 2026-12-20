@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"maps"
 	"math"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/heikki-laitala/ddslop/internal/clone"
@@ -25,7 +28,9 @@ type Report struct {
 	Summary    Summary     `json:"summary"`
 }
 
-// Summary says how much was analysed.
+// Summary says how much was analysed. Files excludes generated files.
+// ParsedFiles and UnchangedFiles split the indexed files (Files plus
+// GeneratedFiles) according to whether they were parsed on this run.
 type Summary struct {
 	Files          int `json:"files"`
 	GeneratedFiles int `json:"generated_files"`
@@ -486,6 +491,41 @@ func KeepChanged(r Report, base string, touches func(file string, start, end int
 	return r
 }
 
+// KeepPath keeps candidates with an occurrence in path or below it. It
+// preserves IDs so explain can find candidates without the path filter.
+func KeepPath(r Report, path string) Report {
+	if path == "." {
+		return r
+	}
+	prefix := path + "/"
+	r.Candidates = slices.DeleteFunc(r.Candidates, func(c Candidate) bool {
+		for file := range candidateFiles(c) {
+			file = filepath.ToSlash(file)
+			if file == path || strings.HasPrefix(file, prefix) {
+				return false
+			}
+		}
+		return true
+	})
+	r.Summary.Candidates = len(r.Candidates)
+	return r
+}
+
+// candidateFiles collects occurrence files, including the steps of a flow.
+func candidateFiles(c Candidate) map[string]struct{} {
+	files := make(map[string]struct{})
+	add := func(occurrences []Occurrence) {
+		for _, o := range occurrences {
+			files[o.File] = struct{}{}
+		}
+	}
+	add(c.Occurrences)
+	for _, step := range c.Steps {
+		add(step.Occurrences)
+	}
+	return files
+}
+
 // mostlyParameters reports whether a candidate's shared code would be
 // mostly parameters (see clone.MostlyParameters).
 func mostlyParameters(c Candidate) bool {
@@ -870,6 +910,21 @@ func WriteJSON(w io.Writer, r Report) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(r)
+}
+
+// WriteCompact writes one line per candidate with sorted, quoted paths.
+func WriteCompact(w io.Writer, r Report) error {
+	for _, c := range r.Candidates {
+		files := slices.Sorted(maps.Keys(candidateFiles(c)))
+		for i, file := range files {
+			files[i] = strconv.Quote(file)
+		}
+		if _, err := fmt.Fprintf(w, "%s %s score=%d copies=%d files=%s\n",
+			c.ID, c.Kind, c.Score.DuplicatedNodes, c.Score.Occurrences, strings.Join(files, ", ")); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Headline is a candidate's one-line summary: its ID and kind, its extent

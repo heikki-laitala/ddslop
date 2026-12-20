@@ -2568,7 +2568,9 @@ Main flags of `check`:
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--diff <ref>` | off | only report candidates involving code changed since `<ref>` |
-| `--format` | `text` / `json` | `text`, `json`, `sarif` (`md` planned) |
+| `--path PATH` | off | keep candidates with an occurrence in this root-relative file or directory |
+| `--top N` | 0 (all) | show up to N matches by descending `duplicated_nodes` score |
+| `--format` | `text` / `json` | `text`, `json`, `sarif`, `compact` (`md` planned) |
 | `--min-similarity` | `0.8` | drop near misses below this similarity |
 | `--min-block-nodes` | `100` | drop copied blocks smaller than this (never below `--min-nodes`) |
 | `--min-near-nodes` | `150` | drop near misses of functions smaller than this (never below `--min-nodes`) |
@@ -2580,6 +2582,18 @@ Main flags of `check`:
 | `--scip` | none | SCIP index for precise flows |
 | `--lang` | all | restrict to `go`, `ts`, `rust` |
 | `DDSLOP_INDEX_THREADS` (environment) | half the cores | files parsed in parallel |
+
+`--path` keeps all occurrences of each match and composes with `--diff`
+and baselines. `--top` caps the output after those filters.
+`summary.candidates` counts matching candidates before the cap.
+`--format compact` prints the candidate ID, kind, score, copy count, and
+unique file paths on one line per candidate. Use the ID with
+`ddslop explain` and the same analysis, diff, and baseline flags.
+
+In the JSON summary, `files` counts analysed files and `generated_files`
+counts skipped generated files. Both are indexed, so
+`parsed_files + unchanged_files = files + generated_files`. These file
+counts and repository health cover the entire analysis root.
 
 ### Exit codes
 

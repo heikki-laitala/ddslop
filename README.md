@@ -326,12 +326,26 @@ line's string literals.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--format` | text on a terminal, else JSON | `text`, `json` or `sarif` |
+| `--format` | text on a terminal, else JSON | `text`, `json`, `sarif` or `compact` |
 | `--diff REF` | off | report only candidates touching lines changed since `REF` |
+| `--path PATH` | off | keep candidates with an occurrence in this root-relative file or directory |
+| `--top N` | 0 (all) | show up to N matches by descending `duplicated_nodes` score |
 | `--baseline FILE` | off | skip candidates recorded in `FILE` |
 | `--tests` | off | include all test code (without it, only copied test helpers are reported) |
 | `--min-nodes` | 50 | smallest function, in syntax nodes |
 | `--min-similarity` | 0.8 | threshold for near misses |
+
+`--path` keeps all occurrences of each match and composes with `--diff`
+and baselines. `--top` caps the output after those filters.
+`summary.candidates` counts matching candidates before the cap.
+`--format compact` prints the candidate ID, kind, score, copy count, and
+unique file paths on one line per candidate. Use the ID with
+`ddslop explain` and the same analysis, diff, and baseline flags.
+
+In the JSON summary, `files` counts analysed files and `generated_files`
+counts skipped generated files. Both are indexed, so
+`parsed_files + unchanged_files = files + generated_files`. These file
+counts and repository health cover the entire analysis root.
 
 Repository settings go in `.ddslop.yaml`; command-line flags win:
 
