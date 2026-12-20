@@ -37,7 +37,7 @@ func TestCheckPathWithDiffKeepsOutsideOccurrence(t *testing.T) {
 		t.Fatalf("occurrences = %+v, want app/a.rs and changed b.rs", c.Occurrences)
 	}
 	runCode(t, 0, "explain", c.ID, "--format", "json", "--min-nodes", "20", "--diff", "HEAD", "--path", filepath.Join(root, "app", "a.rs"), root)
-	runCode(t, 0, "check", "--path", "missing", root)
+	wantError(t, "--path", "check", "--path", "missing", root)
 }
 
 func TestCheckCompactShowsOneLinePerCandidate(t *testing.T) {

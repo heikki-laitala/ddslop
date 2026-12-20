@@ -429,6 +429,9 @@ func candidatePath(root, path string) (string, error) {
 	if !filepath.IsLocal(path) {
 		return "", fmt.Errorf("--path %q must be inside the analysis root", path)
 	}
+	if _, err := os.Stat(filepath.Join(root, path)); err != nil {
+		return "", fmt.Errorf("--path %q: %w", path, err)
+	}
 	return filepath.ToSlash(filepath.Clean(path)), nil
 }
 

@@ -2580,7 +2580,7 @@ Main flags of `check`:
 | --- | --- | --- |
 | `--diff <ref>` | off | only report candidates involving code changed since `<ref>` |
 | `--top N` | 0 (all) | show up to N candidates after filtering |
-| `--path PATH` | off | only report candidates touching a file or directory under the analysis root |
+| `--path PATH` | off | only report candidates touching a file or directory under the analysis root (a missing path exits with code 2) |
 | `--format` | `text` / `json` | `text`, `json`, `compact`, `sarif` |
 | `--min-similarity` | `0.8` | drop near misses below this similarity |
 | `--min-block-nodes` | `100` | drop copied blocks smaller than this (never below `--min-nodes`) |
