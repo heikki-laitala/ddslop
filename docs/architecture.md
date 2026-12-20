@@ -2364,6 +2364,19 @@ syntax where its types are stated.
 ## Modes
 
 - **Full scan:** analyse the whole repository.
+- **Output controls.** `--path` composes with diff and baseline filtering
+  and keeps the matching candidates' occurrences, even outside the path.
+  `--top` caps the displayed list after filters. The summary's candidate
+  count still includes every match, and exit status and repository health
+  are independent of the cap. `--format compact` lists each candidate's
+  ID, kind, duplicated-node score, copy count and distinct files on one
+  line. IDs still work with `explain` using the same diff, baseline and
+  analysis flags.
+- **File accounting.** In the check summary, `files` counts indexed
+  non-generated source files. `generated_files` counts indexed files
+  skipped as generated. Both groups contribute to `parsed_files` (indexed
+  this run) or `unchanged_files` (reused from the index). Thus
+  `files + generated_files = parsed_files + unchanged_files`.
 - **Diff mode (`--diff <ref>`):** report only candidates touching lines
   changed since `<ref>`, compared against the whole repository. This is the
   main agent workflow: the agent writes code, ddslop reports what it just
@@ -2568,6 +2581,8 @@ Main flags of `check`:
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--diff <ref>` | off | only report candidates involving code changed since `<ref>` |
+| `--path <file-or-directory>` | off | keep candidates with an occurrence at or below this root-relative path |
+| `--top <N>` | 0 (all) | show at most N candidates in descending duplicated-node order |
 | `--format` | `text` / `json` | `text`, `json`, `sarif` (`md` planned) |
 | `--min-similarity` | `0.8` | drop near misses below this similarity |
 | `--min-block-nodes` | `100` | drop copied blocks smaller than this (never below `--min-nodes`) |

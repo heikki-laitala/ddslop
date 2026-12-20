@@ -9,7 +9,9 @@ import (
 	"hash/fnv"
 	"io"
 	"math"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/heikki-laitala/ddslop/internal/clone"
@@ -25,7 +27,9 @@ type Report struct {
 	Summary    Summary     `json:"summary"`
 }
 
-// Summary says how much was analysed.
+// Summary says how much was analysed. ParsedFiles and UnchangedFiles
+// partition all indexed files, including GeneratedFiles. Files counts
+// the remaining, non-generated files.
 type Summary struct {
 	Files          int `json:"files"`
 	GeneratedFiles int `json:"generated_files"`
@@ -483,6 +487,31 @@ func KeepChanged(r Report, base string, touches func(file string, start, end int
 		return changed
 	})
 	r.Summary.Diff = base
+	return r
+}
+
+// KeepPath keeps candidates with an occurrence under path, preserving IDs
+// so explain can look up candidates in the original filtered report.
+func KeepPath(r Report, path string) Report {
+	if path == "." {
+		return r
+	}
+	prefix := path + string(filepath.Separator)
+	matches := func(o Occurrence) bool {
+		return o.File == path || strings.HasPrefix(o.File, prefix)
+	}
+	r.Candidates = slices.DeleteFunc(r.Candidates, func(c Candidate) bool {
+		if slices.ContainsFunc(c.Occurrences, matches) {
+			return false
+		}
+		for _, step := range c.Steps {
+			if slices.ContainsFunc(step.Occurrences, matches) {
+				return false
+			}
+		}
+		return true
+	})
+	r.Summary.Candidates = len(r.Candidates)
 	return r
 }
 
@@ -955,24 +984,48 @@ func WriteText(w io.Writer, r Report) error {
 			fmt.Fprintf(&b, "    %s (%s)\n", strings.Join(d.Values, " | "), label)
 		}
 	}
-	fmt.Fprintf(&b, "%d candidate(s) in %d file(s), %d function(s) analysed; skipped %d generated file(s) and %d test function(s)",
-		r.Summary.Candidates, r.Summary.Files, r.Summary.Units, r.Summary.GeneratedFiles, r.Summary.TestUnits)
-	if r.Summary.Baselined > 0 {
-		fmt.Fprintf(&b, "; %d known candidate(s) in the baseline", r.Summary.Baselined)
+	writeSummary(&b, r.Summary)
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+// WriteCompact lists each candidate on one line, followed by the summary.
+func WriteCompact(w io.Writer, r Report) error {
+	var b strings.Builder
+	for _, c := range r.Candidates {
+		files := make([]string, 0, len(c.Occurrences))
+		seen := make(map[string]bool, len(c.Occurrences))
+		for _, o := range c.Occurrences {
+			if !seen[o.File] {
+				seen[o.File] = true
+				files = append(files, strconv.Quote(o.File))
+			}
+		}
+		fmt.Fprintf(&b, "%s %s score=%d copies=%d files=%s\n",
+			c.ID, c.Kind, c.Score.DuplicatedNodes, c.Score.Occurrences, strings.Join(files, ", "))
 	}
-	if r.Summary.Ignored > 0 {
-		fmt.Fprintf(&b, "; %d declaration(s) marked ddslop:ignore", r.Summary.Ignored)
+	writeSummary(&b, r.Summary)
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+func writeSummary(b *strings.Builder, summary Summary) {
+	fmt.Fprintf(b, "%d candidate(s) in %d file(s), %d function(s) analysed; skipped %d generated file(s) and %d test function(s)",
+		summary.Candidates, summary.Files, summary.Units, summary.GeneratedFiles, summary.TestUnits)
+	if summary.Baselined > 0 {
+		fmt.Fprintf(b, "; %d known candidate(s) in the baseline", summary.Baselined)
 	}
-	h := r.Summary.Health
-	fmt.Fprintf(&b, "\nDuplication %.1f%% (%d of %d lines); %d unused functions and constants, %d wrappers, %d single-implementation traits, %d parallel flows\n",
+	if summary.Ignored > 0 {
+		fmt.Fprintf(b, "; %d declaration(s) marked ddslop:ignore", summary.Ignored)
+	}
+	h := summary.Health
+	fmt.Fprintf(b, "\nDuplication %.1f%% (%d of %d lines); %d unused functions and constants, %d wrappers, %d single-implementation traits, %d parallel flows\n",
 		h.DuplicationPercent, h.DuplicatedLines, h.AnalysedLines, h.UnusedFunctions, h.Wrappers, h.SingleImplTraits, h.ParallelFlows)
 	if h.FailOver != nil {
 		verdict := "within"
 		if h.OverLimit {
 			verdict = "over"
 		}
-		fmt.Fprintf(&b, "Duplication %.1f%% is %s the %.1f%% limit (--fail-over)\n", h.DuplicationPercent, verdict, *h.FailOver)
+		fmt.Fprintf(b, "Duplication %.1f%% is %s the %.1f%% limit (--fail-over)\n", h.DuplicationPercent, verdict, *h.FailOver)
 	}
-	_, err := io.WriteString(w, b.String())
-	return err
 }
