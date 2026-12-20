@@ -294,7 +294,7 @@ func analysisFlags(fs *flag.FlagSet) func(root string) (options, error) {
 	minNodes := fs.Int("min-nodes", defaultMinNodes, "ignore functions with fewer syntax nodes than this")
 	minBlockNodes := fs.Int("min-block-nodes", 100, "ignore copied blocks inside functions with fewer syntax nodes than this (never below --min-nodes)")
 	minNearNodes := fs.Int("min-near-nodes", 150, "ignore near-miss copies of functions with fewer syntax nodes than this (never below --min-nodes)")
-	tests := fs.Bool("tests", false, "include test functions, test modules and test files")
+	tests := fs.Bool("tests", false, "include test code and Rust example programs")
 	minSim := fs.Float64("min-similarity", 0.8, "report near-miss copies at least this similar, above 0 and at most 1")
 	return func(root string) (options, error) {
 		cfg, err := config.Load(root)
@@ -655,6 +655,8 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 	}
 	defer func() { _ = db.Close() }()
 	threads := threadCount()
+	crates := packages(root, files)
+	examples := map[string]bool{}
 
 	summary := report.Summary{ParsedFiles: stats.Parsed, UnchangedFiles: stats.Unchanged}
 	var units []unit.Unit
@@ -670,6 +672,15 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 			continue
 		}
 		summary.Files++
+		d := traitDecls[languageOf(f.Path)]
+		d.Traits = append(d.Traits, f.Decls.Traits...)
+		d.Impls = append(d.Impls, f.Decls.Impls...)
+		d.TypeNames = append(d.TypeNames, f.Decls.TypeNames...)
+		traitDecls[languageOf(f.Path)] = d
+		if !opts.tests && rustExample(f.Path, crates.Libraries) {
+			examples[f.Path] = true
+			continue
+		}
 		for _, u := range f.Units {
 			switch {
 			case u.Test && !opts.tests && isHelper(u):
@@ -685,11 +696,6 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		structs = appendAnalysed(structs, f.Decls.Structs, opts.tests, &summary, func(s unit.Struct) (bool, bool) { return s.Test, s.Ignored })
 		consts = appendAnalysed(consts, f.Decls.Consts, opts.tests, &summary, func(c unit.Const) (bool, bool) { return c.Test, c.Ignored })
 		enums = appendAnalysed(enums, f.Decls.Enums, opts.tests, &summary, func(e unit.Enum) (bool, bool) { return e.Test, e.Ignored })
-		d := traitDecls[languageOf(f.Path)]
-		d.Traits = append(d.Traits, f.Decls.Traits...)
-		d.Impls = append(d.Impls, f.Decls.Impls...)
-		d.TypeNames = append(d.TypeNames, f.Decls.TypeNames...)
-		traitDecls[languageOf(f.Path)] = d
 		funcTypes = append(funcTypes, f.Decls.FuncTypes...)
 	}
 	summary.Units = len(units) + len(helpers)
@@ -736,7 +742,6 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		FrequentDuplicated: frequentBlockDuplicated,
 	}, reported)
 	g, traits := callGraph(root, files)
-	crates := packages(root, files)
 	internal := internalCrates(root, files, crates)
 	flows := parallelFlows(g, traits, opts.minNodes)
 	found, conventions := drifts(units, crates, judged)
@@ -748,7 +753,10 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		return report.Report{}, nil, err
 	}
 	r := report.Build(languageOf, report.Findings{
-		Groups: append(groups, helperGroups...), NearMisses: nearMisses, Blocks: blocks, Flows: flows,
+		// The graph and trait analysis retain examples as evidence. Omit
+		// findings involving them before computing report totals.
+		ExcludeFile: func(file string) bool { return examples[file] },
+		Groups:      append(groups, helperGroups...), NearMisses: nearMisses, Blocks: blocks, Flows: flows,
 		Structs: byLanguage(structs, func(_ string, s []unit.Struct) []clone.StructGroup { return clone.Structs(s, minStructFields) }),
 		Enums:   byLanguage(enums, func(_ string, e []unit.Enum) []clone.EnumGroup { return clone.Enums(e) }),
 		Consts:  byLanguage(consts, func(_ string, c []unit.Const) []clone.ConstGroup { return clone.Constants(c) }),
@@ -768,6 +776,23 @@ func check(root string, opts options, judged map[string]map[string]codemap.Conve
 		Cycles: dependencyCycles(cycleGraph(g, root, files, units, opts.tests), files, crates, tsModules(root, files), opts.tests),
 	}, summary)
 	return r, conventions, recordHealth(db, root, r.Summary.Health)
+}
+
+// rustExample recognises the examples directory of the nearest Cargo
+// package, using the scan root for Rust code without a manifest.
+func rustExample(file string, libraries flow.Libraries) bool {
+	if languageOf(file) != "rust" {
+		return false
+	}
+	rel := filepath.ToSlash(file)
+	if pkg := libraries.PackageOf(file); pkg != "" && pkg != "." {
+		rel = strings.TrimPrefix(rel, pkg+"/")
+	}
+	if !strings.HasPrefix(rel, "examples/") {
+		return false
+	}
+	_, _, _, library := libraries.Locate(file)
+	return !library
 }
 
 // languages are the languages check analyses, each on its own.

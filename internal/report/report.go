@@ -216,6 +216,10 @@ var leafKindNames = map[unit.LeafKind]string{
 
 // Findings are everything one analysis found.
 type Findings struct {
+	// ExcludeFile suppresses findings involving files outside the analysis
+	// scope, even when their contents are needed to resolve references.
+	ExcludeFile func(file string) bool
+
 	Groups     []clone.Group
 	NearMisses []clone.NearMiss
 	Blocks     []clone.BlockClone
@@ -353,6 +357,13 @@ func Build(languageOf func(file string) string, f Findings, summary Summary) Rep
 		candidates = append(candidates, cycleCandidate(languageOf(c.Sites[0].Unit.File), c))
 	}
 	candidates = slices.DeleteFunc(candidates, mostlyParameters)
+	if f.ExcludeFile != nil {
+		candidates = slices.DeleteFunc(candidates, func(c Candidate) bool {
+			return (c.Target != nil && f.ExcludeFile(c.Target.File)) || slices.ContainsFunc(c.Occurrences, func(o Occurrence) bool {
+				return f.ExcludeFile(o.File)
+			})
+		})
+	}
 	slices.SortStableFunc(candidates, func(a, b Candidate) int {
 		return cmp.Compare(b.Score.DuplicatedNodes, a.Score.DuplicatedNodes)
 	})
