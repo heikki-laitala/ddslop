@@ -17,8 +17,8 @@ Shows one candidate in full: its summary, its differences and each
 occurrence's code, lines holding a difference that becomes a parameter
 marked "*" and near-miss lines only some copies have marked "+". ID is a
 candidate's id from check (c3) or its fingerprint, which stays the same
-across runs. Give the same flags as the check that listed it (--diff,
---baseline, the size flags), since ids number that check's candidates.
+across runs. Reuse the analysis, diff and baseline flags from the check
+that listed it, since ids number that check's candidates.
 
 Flags:
 `
@@ -76,7 +76,7 @@ func runExplain(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if c == nil {
-		return fail(stderr, fmt.Errorf("no candidate %s; ids number the candidates of a check run with the same flags", id))
+		return fail(stderr, fmt.Errorf("no candidate %s; reuse the analysis, diff and baseline flags from check", id))
 	}
 
 	e := explanation{Candidate: *c, Code: []occurrenceCode{}}

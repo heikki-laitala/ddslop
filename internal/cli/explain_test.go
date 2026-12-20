@@ -71,3 +71,8 @@ func TestExplainErrors(t *testing.T) {
 		wantError(t, "", args...)
 	}
 }
+
+func TestExplainHelpIdentifiesWhichCheckFlagsToReuse(t *testing.T) {
+	_, help := runCode(t, 0, "explain", "--help")
+	wantContains(t, help, "Reuse the analysis, diff and baseline flags")
+}
