@@ -2584,7 +2584,8 @@ Main flags of `check`:
 
 Rust examples include files under the scan root's or a Cargo package's
 or workspace's `examples/` directory, including nested packages, and
-explicit `[[example]]` paths. They stay indexed for uses, call
+explicit `[[example]]` paths. Their module dependencies are excluded too,
+unless also reached from production. They stay indexed for uses, call
 resolution and trait implementations. By default, example-only code
 does not contribute clone or declaration occurrences, and findings from
 shared analysis that refer to examples are excluded before calculating

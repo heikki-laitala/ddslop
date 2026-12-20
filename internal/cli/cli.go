@@ -1962,6 +1962,9 @@ func markTest(f *index.File) {
 		f.References[i].Test = true
 	}
 	d := &f.Decls
+	for i := range d.Reach.ModuleDeps {
+		d.Reach.ModuleDeps[i].Test = true
+	}
 	for i := range d.Structs {
 		d.Structs[i].Test = true
 	}
